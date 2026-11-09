@@ -32,3 +32,6 @@ if ( ! requirements_met() ) {
 require_once __DIR__ . '/includes/class-route-matcher.php';
 require_once __DIR__ . '/includes/class-rule-evaluator.php';
 require_once __DIR__ . '/includes/class-access.php';
+require_once __DIR__ . '/includes/class-dispatch-guard.php';
+
+Dispatch_Guard::register();

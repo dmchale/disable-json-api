@@ -1,0 +1,264 @@
+<?php
+/**
+ * Tests for the dispatch guard (includes/class-dispatch-guard.php).
+ *
+ * @package Disable_REST_API
+ */
+
+use BinaryTemplar\DisableRestApi\Dispatch_Guard;
+
+/**
+ * Dispatch guard tests, through core's REST server with the built-in default settings
+ * (logged-out users denied everything, every role unmanaged). See spec 2 and 3,
+ * internal dispatch policy, denial response, rules model 1 and 2e.
+ *
+ * Tests never define REST_REQUEST, so every dispatch here is "internal"; the opt-in filter
+ * stands in for a real REST HTTP request.
+ */
+class Test_Dispatch_Guard extends WP_UnitTestCase {
+
+	/**
+	 * Sets up a fresh REST server, logged out.
+	 */
+	public function set_up() {
+		parent::set_up();
+
+		global $wp_rest_server;
+		$wp_rest_server = new WP_REST_Server();
+		do_action( 'rest_api_init', $wp_rest_server );
+
+		wp_set_current_user( 0 );
+	}
+
+	/**
+	 * Drops the REST server so other tests start clean.
+	 */
+	public function tear_down() {
+		global $wp_rest_server;
+		$wp_rest_server = null;
+
+		parent::tear_down();
+	}
+
+	/**
+	 * Checks every dispatch, as inside a REST HTTP request.
+	 */
+	private function check_all() {
+		add_filter( 'disable_rest_api_check_internal_requests', '__return_true' );
+	}
+
+	/**
+	 * Dispatches a GET request.
+	 *
+	 * @param string $path Route path.
+	 * @return WP_REST_Response
+	 */
+	private function get( $path ) {
+		return rest_do_request( new WP_REST_Request( 'GET', $path ) );
+	}
+
+	/**
+	 * Asserts the response is our denial with the given status.
+	 *
+	 * @param WP_REST_Response $response Response.
+	 * @param int              $status   Expected HTTP status.
+	 */
+	private function assertDenied( $response, $status ) {
+		$this->assertSame( $status, $response->get_status() );
+		$this->assertSame( 'rest_cannot_access', $response->get_data()['code'] );
+		$this->assertSame( 'DRA: You don\'t have access to this REST API endpoint.', $response->get_data()['message'] );
+	}
+
+	/**
+	 * Hooked late, so earlier filters' results are judged.
+	 */
+	public function test_hooked_late() {
+		$this->assertSame( PHP_INT_MAX, has_filter( 'rest_pre_dispatch', array( Dispatch_Guard::class, 'check' ) ) );
+	}
+
+	/**
+	 * Outside a REST HTTP request (e.g. rendering a page), dispatches aren't checked by default.
+	 */
+	public function test_internal_dispatch_exempt_by_default() {
+		$this->assertSame( 200, $this->get( '/wp/v2/posts' )->get_status() );
+	}
+
+	/**
+	 * Logged-out users are denied with 401.
+	 */
+	public function test_logged_out_denied_401() {
+		$this->check_all();
+		$this->assertDenied( $this->get( '/wp/v2/posts' ), 401 );
+	}
+
+	/**
+	 * A path that matches no route gets the same denial, not a 404 (2e).
+	 */
+	public function test_no_route_denied_not_404() {
+		$this->check_all();
+		$this->assertDenied( $this->get( '/acme-payroll/v1/employees' ), 401 );
+	}
+
+	/**
+	 * A role nobody manages has full access.
+	 */
+	public function test_unmanaged_role_allowed() {
+		$this->check_all();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 200, $this->get( '/wp/v2/posts' )->get_status() );
+	}
+
+	/**
+	 * A logged-in user with no role gets the logged-out rules, denied with 403.
+	 */
+	public function test_roleless_user_denied_403() {
+		$this->check_all();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => '' ) ) );
+		$this->assertDenied( $this->get( '/wp/v2/posts' ), 403 );
+	}
+
+	/**
+	 * Multisite super admins always get full access, even with no role on the site.
+	 */
+	public function test_super_admin_allowed() {
+		$this->skipWithoutMultisite();
+		$this->check_all();
+
+		$user_id = self::factory()->user->create( array( 'role' => '' ) );
+		grant_super_admin( $user_id );
+		wp_set_current_user( $user_id );
+
+		$this->assertSame( 200, $this->get( '/wp/v2/posts' )->get_status() );
+	}
+
+	/**
+	 * An earlier filter serving the request itself is still denied.
+	 */
+	public function test_earlier_response_still_denied() {
+		$this->check_all();
+		add_filter(
+			'rest_pre_dispatch',
+			function () {
+				return new WP_REST_Response( 'served elsewhere' );
+			}
+		);
+
+		$this->assertDenied( $this->get( '/wp/v2/posts' ), 401 );
+	}
+
+	/**
+	 * An earlier filter's error passes through unchanged.
+	 */
+	public function test_earlier_error_passes_through() {
+		$this->check_all();
+		add_filter(
+			'rest_pre_dispatch',
+			function () {
+				return new WP_Error( 'other_plugin', 'Nope.', array( 'status' => 418 ) );
+			}
+		);
+
+		$response = $this->get( '/wp/v2/posts' );
+		$this->assertSame( 418, $response->get_status() );
+		$this->assertSame( 'other_plugin', $response->get_data()['code'] );
+	}
+
+	/**
+	 * An earlier filter's error response passes through unchanged too.
+	 */
+	public function test_earlier_error_response_passes_through() {
+		$this->check_all();
+		add_filter(
+			'rest_pre_dispatch',
+			function () {
+				return new WP_REST_Response( array( 'code' => 'other_plugin' ), 418 );
+			}
+		);
+
+		$response = $this->get( '/wp/v2/posts' );
+		$this->assertSame( 418, $response->get_status() );
+		$this->assertSame( 'other_plugin', $response->get_data()['code'] );
+	}
+
+	/**
+	 * `_embed` sub-requests are checked: the 1.x author leak (spec 3).
+	 */
+	public function test_embed_checked() {
+		self::factory()->post->create( array( 'post_author' => self::factory()->user->create() ) );
+
+		// Leave the outer posts request unchecked, so only the embedded users request is judged.
+		add_filter(
+			'disable_rest_api_check_internal_requests',
+			function ( $check, $request ) {
+				return 0 === strpos( $request->get_route(), '/wp/v2/users' );
+			},
+			10,
+			2
+		);
+
+		$response = $this->get( '/wp/v2/posts' );
+		$this->assertSame( 200, $response->get_status() );
+
+		$data   = rest_get_server()->response_to_data( $response, true );
+		$author = $data[0]['_embedded']['author'][0];
+		$this->assertSame( 'rest_cannot_access', $author['code'] );
+		$this->assertArrayNotHasKey( 'name', $author );
+	}
+
+	/**
+	 * Each batch sub-request is checked (spec 3).
+	 */
+	public function test_batch_sub_requests_checked() {
+		// Leave the outer batch request unchecked, so only the sub-request is judged.
+		add_filter(
+			'disable_rest_api_check_internal_requests',
+			function ( $check, $request ) {
+				return '/batch/v1' !== $request->get_route();
+			},
+			10,
+			2
+		);
+
+		$request = new WP_REST_Request( 'POST', '/batch/v1' );
+		$request->set_body_params(
+			array(
+				'requests' => array(
+					array(
+						'method' => 'POST',
+						'path'   => '/wp/v2/posts',
+						'body'   => array( 'title' => 'Hi' ),
+					),
+				),
+			)
+		);
+
+		$response = rest_do_request( $request );
+		$this->assertSame( 207, $response->get_status() );
+
+		$sub = $response->get_data()['responses'][0];
+		$this->assertSame( 401, $sub['status'] );
+		$this->assertSame( 'rest_cannot_access', $sub['body']['code'] );
+	}
+
+	/**
+	 * If core's matcher fails, the request is denied (2d safeguard).
+	 */
+	public function test_matcher_failure_denied() {
+		$this->check_all();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+
+		$server = new class() extends WP_REST_Server {
+			/**
+			 * Simulates a changed core return value.
+			 *
+			 * @param WP_REST_Request $request Request.
+			 * @return string
+			 */
+			protected function match_request_to_handler( $request ) {
+				return 'junk';
+			}
+		};
+
+		$this->assertDenied( Dispatch_Guard::check( null, $server, new WP_REST_Request( 'GET', '/wp/v2/posts' ) ), 403 );
+	}
+}
