@@ -5,6 +5,11 @@
 
 cd "$(dirname "$0")/.." || exit 1
 
+# The requirements guard must parse on PHP 5.6 (see includes/requirements.php); the matrix starts at 7.4.
+for file in disable-json-api.php includes/requirements.php; do
+	php5.6 -l "$file" > /dev/null || { echo "FAIL  $file does not parse on PHP 5.6"; exit 1; }
+done
+
 CELLS=()
 for php in 7.4 8.0 8.1 8.2 8.3 8.4 8.5; do
 	for wp in 7.0 latest; do
@@ -24,6 +29,7 @@ for cell in "${CELLS[@]}"; do
 	if [ ! -d "$WP_TESTS_DIR" ]; then
 		if ! bash bin/install-wp-tests.sh wordpress_test root root db "$wp" true > "/tmp/wp-tests/install-$wp.log" 2>&1; then
 			echo "Installing WP $wp failed, see /tmp/wp-tests/install-$wp.log"
+			rm -rf "/tmp/wp-tests/$wp" # A half-finished install would otherwise be skipped on the next run.
 			exit 1
 		fi
 	fi

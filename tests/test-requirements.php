@@ -4,12 +4,6 @@ use function BinaryTemplar\DisableRestApi\requirements_met;
 
 class Test_Requirements extends WP_UnitTestCase {
 
-	public function tear_down() {
-		remove_all_actions( 'admin_notices' );
-		remove_all_actions( 'network_admin_notices' );
-		parent::tear_down();
-	}
-
 	public function test_met_on_supported_versions() {
 		$this->assertTrue( requirements_met() );
 		$this->assertFalse( has_action( 'admin_notices', 'BinaryTemplar\DisableRestApi\requirements_notice' ) );
