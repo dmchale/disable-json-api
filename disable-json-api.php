@@ -28,3 +28,5 @@ require_once __DIR__ . '/includes/requirements.php';
 if ( ! requirements_met() ) {
 	return;
 }
+
+require_once __DIR__ . '/includes/class-route-matcher.php';
