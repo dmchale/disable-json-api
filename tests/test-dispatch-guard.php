@@ -6,10 +6,11 @@
  */
 
 use BinaryTemplar\DisableRestApi\Dispatch_Guard;
+use BinaryTemplar\DisableRestApi\Settings;
 
 /**
- * Dispatch guard tests, through core's REST server with the built-in default settings
- * (logged-out users denied everything, every role unmanaged). See spec 2 and 3,
+ * Dispatch guard tests, through core's REST server with the fresh default settings unless a test
+ * stores its own (logged-out users denied everything, every role unmanaged). See spec 2 and 3,
  * internal dispatch policy, denial response, rules model 1 and 2e.
  *
  * Tests never define REST_REQUEST, so every dispatch here is "internal"; the opt-in filter
@@ -106,6 +107,29 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 		$this->check_all();
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 		$this->assertSame( 200, $this->get( '/wp/v2/posts' )->get_status() );
+	}
+
+	/**
+	 * Stored settings are enforced: a managed role is denied what it doesn't allow.
+	 */
+	public function test_stored_settings_enforced() {
+		update_option(
+			Settings::OPTION,
+			array(
+				'schema'     => 1,
+				'logged_out' => array( 'default' => false ),
+				'roles'      => array(
+					'subscriber' => array(
+						'default' => false,
+						'routes'  => array( '/wp/v2/posts' => true ),
+					),
+				),
+			)
+		);
+		$this->check_all();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 200, $this->get( '/wp/v2/posts' )->get_status() );
+		$this->assertDenied( $this->get( '/wp/v2/pages' ), 403 );
 	}
 
 	/**

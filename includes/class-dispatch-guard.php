@@ -64,7 +64,7 @@ final class Dispatch_Guard {
 			$options         = null === $route ? null : $server->get_route_options( $route );
 			$route_namespace = $options['namespace'] ?? null;
 
-			if ( Access::is_allowed( self::settings(), self::roles(), $route, $route_namespace ) ) {
+			if ( Access::is_allowed( Settings::load(), self::roles(), $route, $route_namespace ) ) {
 				return $result;
 			}
 		}
@@ -88,21 +88,5 @@ final class Dispatch_Guard {
 	 */
 	private static function roles() {
 		return array_values( (array) wp_get_current_user()->roles );
-	}
-
-	/**
-	 * The settings to enforce.
-	 *
-	 * Shortcut: always the fresh defaults (logged-out users denied everything, every role
-	 * unmanaged), until the settings loader lands (rules model 6, 6.6, 7).
-	 *
-	 * @return array
-	 */
-	private static function settings() {
-		return array(
-			'schema'     => 1,
-			'logged_out' => array( 'default' => false ),
-			'roles'      => array(),
-		);
 	}
 }
