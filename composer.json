@@ -1,0 +1,14 @@
+{
+	"name": "binarytemplar/disable-json-api",
+	"description": "Dev tooling only. Nothing here ships with the plugin.",
+	"license": "GPL-2.0-or-later",
+	"require-dev": {
+		"phpunit/phpunit": "^9.6",
+		"yoast/phpunit-polyfills": "^4.0"
+	},
+	"config": {
+		"platform": {
+			"php": "7.4"
+		}
+	}
+}

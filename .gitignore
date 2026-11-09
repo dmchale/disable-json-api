@@ -1,3 +1,5 @@
 
 \.idea/
 .claude/
+/vendor/
+.phpunit.result.cache

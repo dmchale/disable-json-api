@@ -1,14 +1,14 @@
 === Disable REST API ===
 Contributors: dmchale, tangrufus
 Tags: admin, api, json, REST, rest-api, disable
-Requires at least: 4.9
-Requires PHP: 5.6
-Tested up to: 6.3
+Requires at least: 7.0
+Requires PHP: 7.4
+Tested up to: 7.1
 Stable tag: 1.8
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Disable the use of the REST API on your website to site users. Now with User Role support!
+Blocks the REST API for logged-out visitors and lets you choose which endpoints each role can use. New endpoints stay blocked until you allow them.
 
 == Description ==
 
