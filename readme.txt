@@ -20,8 +20,6 @@ But if you do need to grant access to some endpoints, you can do that too. Go to
 
 You can even do this on a per-user-role basis, so your unauthenticated users have one set of rules while WooCommerce customers have another while Subscribers and Editors and Admins all have their own. NOTE: Out of the box, all defined user roles will still be granted full access to the REST API until you choose to manage those settings.
 
-For most versions of WordPress, this plugin will return an authentication error if a user is not allowed to access an endpoint. For legacy support, WordPress 4.4, 4.5, and 4.6 use the provided `rest_enabled` filter to disable the entire REST API.
-
 == Installation ==
 
 1. Upload the `disable-json-api` directory to the `/wp-content/plugins/` directory via FTP
@@ -40,9 +38,7 @@ This plugin is ONLY meant to disable endpoints accessible via the core REST API 
 
 == Screenshots ==
 
-1. The JSON returned by a website with the API disabled via filters (WP versions 4.4, 4.5, 4.6)
-2. The JSON returned by a website with the API disabled via authentication methods (WP versions 4.7+)
-3. The Settings page lets you selectively whitelist endpoints registered with the REST API, on a per-user-role basis.
+1. The Settings page lets you selectively whitelist endpoints registered with the REST API, on a per-user-role basis.
 
 == Changelog ==
 
