@@ -11,6 +11,8 @@
  * License: GPL2+
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: disable-json-api
+ *
+ * @package Disable_REST_API
  */
 
 // This file must stay parseable by PHP 5.6: the requirements guard runs before any PHP 7.4 code loads.

@@ -1,6 +1,8 @@
 <?php
 /**
  * PHPUnit bootstrap: loads the WP test library, then the plugin.
+ *
+ * @package Disable_REST_API
  */
 
 $_tests_dir = getenv( 'WP_TESTS_DIR' );

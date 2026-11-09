@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<ruleset name="Disable REST API">
+	<description>Coding standards for Disable REST API.</description>
+
+	<file>.</file>
+	<exclude-pattern>/vendor/*</exclude-pattern>
+	<arg name="extensions" value="php"/>
+	<arg value="s"/>
+
+	<config name="minimum_wp_version" value="7.0"/>
+	<config name="testVersion" value="7.4-"/>
+
+	<rule ref="WordPress"/>
+	<rule ref="PHPCompatibilityWP"/>
+
+	<!-- Tests never ship, so they can't clash with other plugins, and their output goes to a terminal, not a browser. -->
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+		<exclude-pattern>/tests/*</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.Security.EscapeOutput">
+		<exclude-pattern>/tests/*</exclude-pattern>
+	</rule>
+
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+		<properties>
+			<property name="prefixes" type="array">
+				<element value="BinaryTemplar\DisableRestApi"/>
+				<element value="disable_rest_api"/>
+			</property>
+		</properties>
+	</rule>
+
+	<rule ref="WordPress.WP.I18n">
+		<properties>
+			<property name="text_domain" type="array">
+				<element value="disable-json-api"/>
+			</property>
+		</properties>
+	</rule>
+</ruleset>

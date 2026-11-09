@@ -5,8 +5,13 @@
 
 cd "$(dirname "$0")/.." || exit 1
 
-# The requirements guard must parse on PHP 5.6 (see includes/requirements.php); the matrix starts at 7.4.
-for file in disable-json-api.php includes/requirements.php; do
+# Coding standards first (.phpcs.xml.dist), failing on warnings as well as errors.
+php8.5 vendor/bin/phpcs -q || { echo "FAIL  phpcs"; exit 1; }
+
+# The requirements guard must work on PHP 5.6 (see includes/requirements.php); the matrix starts at 7.4.
+GUARD_FILES=( disable-json-api.php includes/requirements.php )
+php8.5 vendor/bin/phpcs -q --standard=PHPCompatibilityWP --runtime-set testVersion 5.6- "${GUARD_FILES[@]}" || { echo "FAIL  guard files use PHP newer than 5.6"; exit 1; }
+for file in "${GUARD_FILES[@]}"; do
 	php5.6 -l "$file" > /dev/null || { echo "FAIL  $file does not parse on PHP 5.6"; exit 1; }
 done
 

@@ -9,6 +9,8 @@
  * stay active but dormant and say why. It may look unnecessary; keep it anyway.
  *
  * Must stay parseable by PHP 5.6 (the 1.x minimum).
+ *
+ * @package Disable_REST_API
  */
 
 namespace BinaryTemplar\DisableRestApi;
