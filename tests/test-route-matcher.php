@@ -110,10 +110,27 @@ class Test_Route_Matcher extends WP_UnitTestCase {
 	 * Canary: core's matcher still exists and takes just the request.
 	 */
 	public function test_core_matcher_signature() {
-		$this->assertTrue( method_exists( 'WP_REST_Server', 'match_request_to_handler' ) );
-
 		$method = new ReflectionMethod( 'WP_REST_Server', 'match_request_to_handler' );
 		$this->assertSame( 1, $method->getNumberOfRequiredParameters() );
+	}
+
+	/**
+	 * A server swapped in via wp_rest_server_class still gets its own matcher called.
+	 */
+	public function test_server_subclass_matcher_is_called() {
+		$server = new class() extends WP_REST_Server {
+			/**
+			 * Returns a fixed match, the shape core returns.
+			 *
+			 * @param WP_REST_Request $request Request.
+			 * @return array
+			 */
+			protected function match_request_to_handler( $request ) {
+				return array( '/subclass/route', array() );
+			}
+		};
+
+		$this->assertSame( '/subclass/route', Route_Matcher::match( $server, new WP_REST_Request( 'GET', '/wp/v2/posts' ) ) );
 	}
 
 	/**
