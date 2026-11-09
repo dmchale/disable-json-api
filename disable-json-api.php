@@ -30,3 +30,4 @@ if ( ! requirements_met() ) {
 }
 
 require_once __DIR__ . '/includes/class-route-matcher.php';
+require_once __DIR__ . '/includes/class-rule-evaluator.php';
