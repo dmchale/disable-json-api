@@ -1,0 +1,24 @@
+# Everything listed here stays out of the wordpress.org release.
+# bin/plugin-check.sh builds the release copy from this list and runs Plugin Check on it.
+
+# Version control and editor/tooling config
+/.git/
+/.gitignore
+/.distignore
+/.idea/
+/.claude/
+/.superdesign/
+
+/ADMIN-DESIGN-BRIEF.md
+# GitHub-facing; wordpress.org uses readme.txt
+/README.md
+
+# Dev tooling and tests
+/bin/
+/tests/
+/vendor/
+/composer.json
+/composer.lock
+/phpunit.xml.dist
+/.phpunit.result.cache
+/.phpcs.xml.dist

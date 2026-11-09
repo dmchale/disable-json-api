@@ -1,6 +1,6 @@
 === Disable REST API ===
 Contributors: dmchale, tangrufus
-Tags: admin, api, json, REST, rest-api, disable
+Tags: api, json, REST, rest-api, disable
 Requires at least: 7.0
 Requires PHP: 7.4
 Tested up to: 7.1
