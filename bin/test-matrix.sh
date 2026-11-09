@@ -8,10 +8,9 @@ cd "$(dirname "$0")/.." || exit 1
 CELLS=()
 for php in 7.4 8.0 8.1 8.2 8.3 8.4 8.5; do
 	for wp in 7.0 latest; do
-		CELLS+=( "$php $wp" )
+		CELLS+=( "$php $wp" "$php $wp multisite" )
 	done
 done
-CELLS+=( "8.5 latest multisite" )
 
 mkdir -p /tmp/wp-tests
 # Created here so install-wp-tests.sh never stops to ask about an existing database.
