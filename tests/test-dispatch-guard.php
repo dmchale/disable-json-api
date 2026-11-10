@@ -220,6 +220,26 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The message filter changes only the text, and gets the request so it can vary per route.
+	 */
+	public function test_error_message_filtered() {
+		$this->check_all();
+		add_filter(
+			'disable_rest_api_error_message',
+			function ( $message, $request ) {
+				return 'Custom for ' . $request->get_route();
+			},
+			10,
+			2
+		);
+
+		$response = $this->get( '/wp/v2/posts' );
+		$this->assertSame( 401, $response->get_status() );
+		$this->assertSame( 'rest_cannot_access', $response->get_data()['code'] );
+		$this->assertSame( 'Custom for /wp/v2/posts', $response->get_data()['message'] );
+	}
+
+	/**
 	 * An earlier filter serving the request itself is still denied.
 	 */
 	public function test_earlier_response_still_denied() {

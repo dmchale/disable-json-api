@@ -83,12 +83,20 @@ final class Dispatch_Guard {
 		// Returned as a response, not a WP_Error: core's batch path hands a pre-dispatch WP_Error
 		// straight to rest_post_dispatch, where WP 7.0+'s _wp_connectors_rest_settings_dispatch()
 		// requires a WP_REST_Response and throws a TypeError. Top-level output is identical.
+		/**
+		 * The denial message. Only the text changes: the code and status stay the same.
+		 *
+		 * @param string           $message Message, already translated.
+		 * @param \WP_REST_Request $request Request being denied.
+		 */
+		$message = apply_filters(
+			'disable_rest_api_error_message',
+			__( 'DRA: You don\'t have access to this REST API endpoint.', 'disable-json-api' ),
+			$request
+		);
+
 		return rest_convert_error_to_response(
-			new \WP_Error(
-				'rest_cannot_access',
-				__( 'DRA: You don\'t have access to this REST API endpoint.', 'disable-json-api' ),
-				array( 'status' => rest_authorization_required_code() )
-			)
+			new \WP_Error( 'rest_cannot_access', $message, array( 'status' => rest_authorization_required_code() ) )
 		);
 	}
 
