@@ -176,6 +176,50 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The bypass filter lets a dispatch through unchecked.
+	 */
+	public function test_bypass_allows() {
+		$this->check_all();
+		add_filter( 'disable_rest_api_bypass', '__return_true' );
+
+		$this->assertSame( 200, $this->get( '/wp/v2/posts' )->get_status() );
+	}
+
+	/**
+	 * The bypass filter gets the request, so it can bypass one route only.
+	 */
+	public function test_bypass_per_route() {
+		$this->check_all();
+		add_filter(
+			'disable_rest_api_bypass',
+			function ( $bypass, $request ) {
+				return '/wp/v2/posts' === $request->get_route();
+			},
+			10,
+			2
+		);
+
+		$this->assertSame( 200, $this->get( '/wp/v2/posts' )->get_status() );
+		$this->assertDenied( $this->get( '/wp/v2/pages' ), 401 );
+	}
+
+	/**
+	 * Bypass can't turn an earlier filter's error into a success.
+	 */
+	public function test_bypass_keeps_earlier_error() {
+		$this->check_all();
+		add_filter( 'disable_rest_api_bypass', '__return_true' );
+		add_filter(
+			'rest_pre_dispatch',
+			function () {
+				return new WP_Error( 'other_plugin', 'Nope.', array( 'status' => 418 ) );
+			}
+		);
+
+		$this->assertSame( 418, $this->get( '/wp/v2/posts' )->get_status() );
+	}
+
+	/**
 	 * An earlier filter serving the request itself is still denied.
 	 */
 	public function test_earlier_response_still_denied() {

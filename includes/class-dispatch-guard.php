@@ -54,6 +54,17 @@ final class Dispatch_Guard {
 			return $result;
 		}
 
+		/**
+		 * Whether to skip the plugin entirely for this dispatch. Fires once per checked dispatch,
+		 * so `_embed`, batch and nested sub-requests each get their own call.
+		 *
+		 * @param bool             $bypass  Whether to let this dispatch through unchecked.
+		 * @param \WP_REST_Request $request Request being dispatched.
+		 */
+		if ( apply_filters( 'disable_rest_api_bypass', false, $request ) ) {
+			return $result;
+		}
+
 		// Super admins always get full access (rules model 1). Single-site is_super_admin() means any admin.
 		if ( is_multisite() && is_super_admin() ) {
 			return $result;
