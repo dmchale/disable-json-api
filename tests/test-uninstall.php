@@ -1,0 +1,64 @@
+<?php
+/**
+ * Tests for uninstall.php.
+ *
+ * @package Disable_REST_API
+ */
+
+/**
+ * Uninstall tests (rules model 7.9 and multisite Level 1).
+ */
+class Test_Uninstall extends WP_UnitTestCase {
+
+	/**
+	 * Every option uninstall must delete: the 2.0 rules and both 1.x options.
+	 */
+	const OPTIONS = array( 'disable_rest_api_rules', 'disable_rest_api_options', 'DRA_route_whitelist' );
+
+	/**
+	 * Stores every option on the current site.
+	 */
+	private function store_options() {
+		foreach ( self::OPTIONS as $option ) {
+			update_option( $option, array( 'x' => 1 ) );
+		}
+	}
+
+	/**
+	 * Asserts none of the options exist on the current site.
+	 */
+	private function assertOptionsGone() {
+		foreach ( self::OPTIONS as $option ) {
+			$this->assertFalse( get_option( $option ), "$option should be deleted on site " . get_current_blog_id() );
+		}
+	}
+
+	/**
+	 * Deletes the options on this site and, on multisite, on every other site of the network.
+	 */
+	public function test_deletes_options_on_every_site() {
+		$this->store_options();
+		update_option( 'unrelated_option', 'kept' );
+
+		$other = is_multisite() ? self::factory()->blog->create() : null;
+		if ( $other ) {
+			switch_to_blog( $other );
+			$this->store_options();
+			restore_current_blog();
+		}
+
+		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
+			define( 'WP_UNINSTALL_PLUGIN', 'disable-json-api/disable-json-api.php' );
+		}
+		require dirname( __DIR__ ) . '/uninstall.php';
+
+		$this->assertOptionsGone();
+		$this->assertSame( 'kept', get_option( 'unrelated_option' ) );
+
+		if ( $other ) {
+			switch_to_blog( $other );
+			$this->assertOptionsGone();
+			restore_current_blog();
+		}
+	}
+}
