@@ -44,11 +44,108 @@ class Test_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * No option (fresh install): the fresh defaults.
+	 * No 2.0 option and no 1.x option (fresh install): the fresh defaults, stored and autoloaded.
 	 */
-	public function test_missing_gives_defaults() {
+	public function test_fresh_install_stores_defaults() {
 		$this->assertSame( Settings::defaults(), Settings::load() );
-		$this->assertFalse( get_option( Settings::OPTION ), 'Loading must not write the option.' );
+		$this->assertSame( Settings::defaults(), get_option( Settings::OPTION ) );
+		$this->assertArrayHasKey( Settings::OPTION, wp_load_alloptions(), 'Must be autoloaded.' );
+	}
+
+	/**
+	 * A 1.6+ option is migrated and stored on the first load, and the 1.x option is left untouched.
+	 */
+	public function test_1x_option_migrated_and_stored() {
+		$old = array(
+			'version'       => '1.7',
+			'default_allow' => true,
+			'roles'         => array(
+				'none' => array(
+					'default_allow' => false,
+					'allow_list'    => array(
+						'/wp/v2/posts' => true,
+						'/wp/v2/users' => false,
+					),
+				),
+			),
+		);
+		add_option( Settings::OPTION_1X, $old, '', false );
+		$raw_before = $this->raw( Settings::OPTION_1X );
+
+		$settings = Settings::load();
+
+		$this->assertSame( array( 'at', 'hash' ), array_keys( $settings['migration'] ) );
+		$this->assertSame(
+			array(
+				'default' => false,
+				'routes'  => array( '/wp/v2/posts' => true ),
+			),
+			$settings['logged_out']
+		);
+		$this->assertSame( array(), $settings['roles'] );
+		$this->assertSame( $settings, get_option( Settings::OPTION ) );
+		$this->assertSame( $raw_before, $this->raw( Settings::OPTION_1X ), 'The 1.x option must not change.' );
+	}
+
+	/**
+	 * Once stored, the 1.x option isn't migrated again, even if it changes (7.8).
+	 */
+	public function test_migrates_once() {
+		add_option( Settings::OPTION_1X, array( 'roles' => array( 'editor' => array( 'default_allow' => true ) ) ) );
+		$first = Settings::load();
+
+		update_option( Settings::OPTION_1X, array( 'roles' => array( 'author' => array( 'default_allow' => true ) ) ) );
+		$this->assertSame( $first, Settings::load() );
+	}
+
+	/**
+	 * An unusable 1.x option, or only the pre-1.6 whitelist: fresh defaults, stored (7.9, 7.10).
+	 *
+	 * @dataProvider unusable_1x
+	 *
+	 * @param string $option 1.x option name.
+	 * @param mixed  $value  Its value.
+	 */
+	public function test_unusable_1x_stores_defaults( $option, $value ) {
+		add_option( $option, $value );
+		$this->assertSame( Settings::defaults(), Settings::load() );
+		$this->assertSame( Settings::defaults(), get_option( Settings::OPTION ) );
+	}
+
+	/**
+	 * Unusable 1.x data.
+	 *
+	 * @return array
+	 */
+	public function unusable_1x() {
+		return array(
+			'1.x option without roles' => array( Settings::OPTION_1X, array( 'default_allow' => true ) ),
+			'1.x option a string'      => array( Settings::OPTION_1X, 'garbage' ),
+			'pre-1.6 whitelist only'   => array( 'DRA_route_whitelist', array( '/wp/v2/posts' ) ),
+		);
+	}
+
+	/**
+	 * A real role called `none` keeps the logged-out rules (7.11).
+	 */
+	public function test_real_none_role_detected() {
+		add_role( 'none', 'None' );
+		add_option( Settings::OPTION_1X, array( 'roles' => array( 'none' => array( 'default_allow' => true ) ) ) );
+
+		$this->assertSame( array( 'default' => true ), Settings::load()['roles']['none'] );
+		remove_role( 'none' );
+	}
+
+	/**
+	 * The raw stored value of an option, straight from the database.
+	 *
+	 * @param string $option Option name.
+	 * @return string|null
+	 */
+	private function raw( $option ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- comparing the exact stored bytes.
+		return $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $option ) );
 	}
 
 	/**

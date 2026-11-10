@@ -24,11 +24,15 @@ final class Settings {
 	const SCHEMA = 1;
 
 	/**
+	 * The 1.x option, only ever read (rollback safety).
+	 */
+	const OPTION_1X = 'disable_rest_api_options';
+
+	/**
 	 * The settings to enforce.
 	 *
-	 * Shortcut: a missing option gets fresh defaults in memory only, with no 1.x migration and
-	 * nothing written; corrupt or newer-schema settings go straight to lockdown, with no restore
-	 * from a revision and no notice. Upgrade when the migration and revisions land (6.6, 7).
+	 * Shortcut: corrupt or newer-schema settings go straight to lockdown, with no restore from a
+	 * revision and no notice. Upgrade when revisions land (6.6).
 	 *
 	 * @return array
 	 */
@@ -39,7 +43,7 @@ final class Settings {
 		$stored  = get_option( self::OPTION, $missing );
 
 		if ( $stored === $missing ) {
-			return self::defaults();
+			return self::first_run( $missing );
 		}
 
 		if ( ! is_array( $stored ) || ! isset( $stored['schema'] ) || ! is_int( $stored['schema'] ) || $stored['schema'] > self::SCHEMA ) {
@@ -47,6 +51,24 @@ final class Settings {
 		}
 
 		return $stored;
+	}
+
+	/**
+	 * Migrates the 1.x option, or uses fresh defaults when there's none or it's unusable, and
+	 * stores the result so the first run happens once (7.6, 7.9, 7.10).
+	 *
+	 * @param object $missing Sentinel get_option() returns for a missing row.
+	 * @return array
+	 */
+	private static function first_run( $missing ) {
+		$old      = get_option( self::OPTION_1X, $missing );
+		$settings = $old === $missing ? null : Migration::from_1x( $old, wp_roles()->is_role( 'none' ), time() );
+		$settings = $settings ?? self::defaults();
+
+		// A failed write (DB error, read-only replica) still enforces this result; the next load retries.
+		add_option( self::OPTION, $settings, '', true );
+
+		return $settings;
 	}
 
 	/**

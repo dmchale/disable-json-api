@@ -133,6 +133,26 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 	}
 
 	/**
+	 * 1.x settings are migrated on the first request and enforced.
+	 */
+	public function test_1x_settings_migrated_and_enforced() {
+		add_option(
+			Settings::OPTION_1X,
+			array(
+				'roles' => array(
+					'none' => array(
+						'default_allow' => false,
+						'allow_list'    => array( '/wp/v2/posts' => true ),
+					),
+				),
+			)
+		);
+		$this->check_all();
+		$this->assertSame( 200, $this->get( '/wp/v2/posts' )->get_status() );
+		$this->assertDenied( $this->get( '/wp/v2/pages' ), 401 );
+	}
+
+	/**
 	 * A logged-in user with no role gets the logged-out rules, denied with 403.
 	 */
 	public function test_roleless_user_denied_403() {
