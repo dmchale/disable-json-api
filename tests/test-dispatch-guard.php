@@ -29,6 +29,15 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 		do_action( 'rest_api_init', $wp_rest_server );
 
 		wp_set_current_user( 0 );
+
+		// Each test is a new "request" for the once-per-request deprecation notice.
+		\Closure::bind(
+			function () {
+				self::$legacy_bypass_noted = false;
+			},
+			null,
+			Dispatch_Guard::class
+		)();
 	}
 
 	/**
@@ -217,6 +226,50 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( 418, $this->get( '/wp/v2/posts' )->get_status() );
+	}
+
+	/**
+	 * The 1.x bypass filter still works, with a deprecation notice.
+	 */
+	public function test_legacy_bypass_allows() {
+		$this->setExpectedDeprecated( 'dra_allow_rest_api' );
+		$this->check_all();
+		add_filter( 'dra_allow_rest_api', '__return_true' );
+
+		$this->assertSame( 200, $this->get( '/wp/v2/posts' )->get_status() );
+	}
+
+	/**
+	 * The new bypass filter gets the 1.x result and has the final say.
+	 */
+	public function test_new_bypass_overrides_legacy() {
+		$this->setExpectedDeprecated( 'dra_allow_rest_api' );
+		$this->check_all();
+		add_filter( 'dra_allow_rest_api', '__return_true' );
+		add_filter( 'disable_rest_api_bypass', '__return_false' );
+
+		$this->assertDenied( $this->get( '/wp/v2/posts' ), 401 );
+	}
+
+	/**
+	 * The deprecation notice fires once per request, not once per dispatch.
+	 */
+	public function test_legacy_bypass_notice_once_per_request() {
+		$this->setExpectedDeprecated( 'dra_allow_rest_api' );
+		$this->check_all();
+		add_filter( 'dra_allow_rest_api', '__return_false' );
+
+		$notices = 0;
+		add_action(
+			'deprecated_hook_run',
+			function () use ( &$notices ) {
+				++$notices;
+			}
+		);
+
+		$this->get( '/wp/v2/posts' );
+		$this->get( '/wp/v2/pages' );
+		$this->assertSame( 1, $notices );
 	}
 
 	/**

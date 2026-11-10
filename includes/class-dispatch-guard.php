@@ -61,7 +61,7 @@ final class Dispatch_Guard {
 		 * @param bool             $bypass  Whether to let this dispatch through unchecked.
 		 * @param \WP_REST_Request $request Request being dispatched.
 		 */
-		if ( apply_filters( 'disable_rest_api_bypass', false, $request ) ) {
+		if ( apply_filters( 'disable_rest_api_bypass', self::legacy_bypass(), $request ) ) {
 			return $result;
 		}
 
@@ -98,6 +98,33 @@ final class Dispatch_Guard {
 		return rest_convert_error_to_response(
 			new \WP_Error( 'rest_cannot_access', $message, array( 'status' => rest_authorization_required_code() ) )
 		);
+	}
+
+	/**
+	 * Whether the deprecation notice for `dra_allow_rest_api` has fired this request.
+	 *
+	 * @var bool
+	 */
+	private static $legacy_bypass_noted = false;
+
+	/**
+	 * The 1.x bypass filter, kept as a deprecated alias of `disable_rest_api_bypass` until 3.0.
+	 * Called with no arguments, as in 1.x (back-compat filter surface).
+	 *
+	 * @return bool
+	 */
+	private static function legacy_bypass() {
+		if ( ! has_filter( 'dra_allow_rest_api' ) ) {
+			return false;
+		}
+
+		// Once per request, not per dispatch: core's apply_filters_deprecated() would repeat it for every sub-request.
+		if ( ! self::$legacy_bypass_noted ) {
+			self::$legacy_bypass_noted = true;
+			_deprecated_hook( 'dra_allow_rest_api', '2.0', 'disable_rest_api_bypass', esc_html__( 'It will be removed in version 3.0.', 'disable-json-api' ) );
+		}
+
+		return (bool) apply_filters( 'dra_allow_rest_api', false ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- 1.x name, kept for back-compat.
 	}
 
 	/**
