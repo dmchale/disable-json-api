@@ -215,4 +215,52 @@ class Test_Settings extends WP_UnitTestCase {
 		);
 		$this->assertLockdown( Settings::load() );
 	}
+
+	/**
+	 * Unusable settings are moved, byte for byte, to a non-autoloaded backup, and lockdown is stored
+	 * in their place, so later loads stay locked down instead of migrating 1.x again (6.6).
+	 *
+	 * @dataProvider unusable_raw
+	 *
+	 * @param string $raw Raw stored option_value.
+	 */
+	public function test_unusable_set_aside_and_lockdown_stored( $raw ) {
+		add_option( Settings::OPTION_1X, array( 'roles' => array( 'none' => array( 'default_allow' => true ) ) ) );
+		$this->store_raw( $raw );
+
+		$this->assertLockdown( Settings::load() );
+
+		$this->assertSame( $raw, get_option( Settings::OPTION_UNUSABLE ) );
+		$this->assertArrayNotHasKey( Settings::OPTION_UNUSABLE, wp_load_alloptions(), 'Must not be autoloaded.' );
+		$this->assertSame( array( 'schema' => Settings::SCHEMA ), get_option( Settings::OPTION ) );
+
+		wp_cache_flush();
+		$this->assertSame( array( 'schema' => Settings::SCHEMA ), Settings::load(), 'Must stay locked down, not migrate again.' );
+	}
+
+	/**
+	 * Raw unusable values: one that doesn't unserialize, a corrupt shape, a newer schema.
+	 *
+	 * @return array
+	 */
+	public function unusable_raw() {
+		return array(
+			'does not unserialize' => array( 'a:2:{i:0;}' ),
+			'string'               => array( serialize( 'garbage' ) ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- building a raw stored value.
+			'newer schema'         => array( serialize( array( 'schema' => Settings::SCHEMA + 1 ) ) ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- building a raw stored value.
+		);
+	}
+
+	/**
+	 * An earlier backup is never overwritten: the new unusable value stays where it is, still locked down.
+	 */
+	public function test_existing_backup_kept() {
+		add_option( Settings::OPTION_UNUSABLE, 'earlier', '', false );
+		$this->store_raw( 'a:2:{i:0;}' );
+
+		$this->assertLockdown( Settings::load() );
+
+		$this->assertSame( 'earlier', get_option( Settings::OPTION_UNUSABLE ) );
+		$this->assertSame( 'a:2:{i:0;}', $this->raw( Settings::OPTION ) );
+	}
 }

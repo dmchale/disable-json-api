@@ -29,6 +29,11 @@ final class Settings {
 	const OPTION_1X = 'disable_rest_api_options';
 
 	/**
+	 * Where corrupt or newer-schema settings are set aside, never autoloaded (6.6).
+	 */
+	const OPTION_UNUSABLE = 'disable_rest_api_rules_unusable';
+
+	/**
 	 * The settings to enforce.
 	 *
 	 * Shortcut: corrupt or newer-schema settings go straight to lockdown, with no restore from a
@@ -47,10 +52,32 @@ final class Settings {
 		}
 
 		if ( ! is_array( $stored ) || ! isset( $stored['schema'] ) || ! is_int( $stored['schema'] ) || $stored['schema'] > self::SCHEMA ) {
-			return self::lockdown();
+			return self::set_aside();
 		}
 
 		return $stored;
+	}
+
+	/**
+	 * Moves the unusable stored value, byte for byte, to its backup and stores lockdown in its place,
+	 * so the next load stays locked down instead of treating the site as new (6.6). Leaves the value
+	 * where it is if an earlier backup exists or the backup write fails: nothing is ever destroyed,
+	 * and loading it locks down again anyway.
+	 *
+	 * @return array Lockdown settings.
+	 */
+	private static function set_aside() {
+		global $wpdb;
+
+		// get_option() can't return a value that doesn't unserialize, so read the stored bytes.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the raw row, once, only when the settings are unusable.
+		$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::OPTION ) );
+
+		if ( null !== $raw && add_option( self::OPTION_UNUSABLE, $raw, '', false ) ) {
+			update_option( self::OPTION, self::lockdown(), true );
+		}
+
+		return self::lockdown();
 	}
 
 	/**
