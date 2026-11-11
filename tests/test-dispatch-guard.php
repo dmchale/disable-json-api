@@ -9,7 +9,7 @@ use BinaryTemplar\DisableRestApi\Dispatch_Guard;
 use BinaryTemplar\DisableRestApi\Settings;
 
 /**
- * Dispatch guard tests, through core's REST server with the fresh default settings unless a test
+ * Dispatch guard tests, through core's REST server with the strict default settings unless a test
  * stores its own (logged-out users denied everything, every role unmanaged). See spec 2 and 3,
  * internal dispatch policy, denial response, rules model 1 and 2e.
  *
@@ -29,6 +29,7 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 		do_action( 'rest_api_init', $wp_rest_server );
 
 		wp_set_current_user( 0 );
+		update_option( Settings::OPTION, Settings::strict_defaults() );
 
 		// Each test is a new "request" for the once-per-request deprecation notice.
 		\Closure::bind(
@@ -102,6 +103,19 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 	}
 
 	/**
+	 * On a fresh install, logged-out users are denied the user endpoints and nothing else
+	 * (rules model 1, fresh-install default).
+	 */
+	public function test_fresh_install_denies_only_user_endpoints() {
+		$this->check_all();
+		delete_option( Settings::OPTION );
+
+		$this->assertDenied( $this->get( '/wp/v2/users' ), 401 );
+		$this->assertDenied( $this->get( '/wp/v2/users/' . self::factory()->user->create() ), 401 );
+		$this->assertSame( 200, $this->get( '/wp/v2/posts' )->get_status() );
+	}
+
+	/**
 	 * A path that matches no route gets the same denial, not a 404 (2e).
 	 */
 	public function test_no_route_denied_not_404() {
@@ -145,6 +159,7 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 	 * 1.x settings are migrated on the first request and enforced.
 	 */
 	public function test_1x_settings_migrated_and_enforced() {
+		delete_option( Settings::OPTION );
 		add_option(
 			Settings::OPTION_1X,
 			array(

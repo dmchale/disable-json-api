@@ -9,19 +9,9 @@ use BinaryTemplar\DisableRestApi\Access;
 use BinaryTemplar\DisableRestApi\Settings;
 
 /**
- * Settings loader tests (rules model 6.6, 6.7).
+ * Settings loader tests (rules model 1, 6.6, 6.7, 7.9, 7.10).
  */
 class Test_Settings extends WP_UnitTestCase {
-
-	/**
-	 * Asserts the settings deny everyone, logged out and logged in with any role.
-	 *
-	 * @param array $settings Settings.
-	 */
-	private function assertLockdown( array $settings ) {
-		$this->assertFalse( Access::is_allowed( $settings, array(), '/wp/v2/posts', 'wp/v2' ) );
-		$this->assertFalse( Access::is_allowed( $settings, array( 'administrator' ), '/wp/v2/posts', 'wp/v2' ) );
-	}
 
 	/**
 	 * Writes a raw option value straight to the database, bypassing serialization.
@@ -50,6 +40,44 @@ class Test_Settings extends WP_UnitTestCase {
 		$this->assertSame( Settings::defaults(), Settings::load() );
 		$this->assertSame( Settings::defaults(), get_option( Settings::OPTION ) );
 		$this->assertArrayHasKey( Settings::OPTION, wp_load_alloptions(), 'Must be autoloaded.' );
+	}
+
+	/**
+	 * The fresh defaults block only the user endpoints for logged-out visitors, and leave every
+	 * role unmanaged (rules model 1, fresh-install default).
+	 *
+	 * @dataProvider default_access
+	 *
+	 * @param array  $roles   The user's roles.
+	 * @param string $route   Matched route.
+	 * @param bool   $allowed Expected result.
+	 */
+	public function test_defaults_block_only_user_endpoints( $roles, $route, $allowed ) {
+		$this->assertSame( $allowed, Access::is_allowed( Settings::defaults(), $roles, $route, 'wp/v2' ) );
+	}
+
+	/**
+	 * Access under the fresh defaults.
+	 *
+	 * @return array
+	 */
+	public function default_access() {
+		return array(
+			'logged out, users list'        => array( array(), '/wp/v2/users', false ),
+			'logged out, one user'          => array( array(), '/wp/v2/users/(?P<id>[\d]+)', false ),
+			'logged out, users/me'          => array( array(), '/wp/v2/users/me', false ),
+			'logged out, posts'             => array( array(), '/wp/v2/posts', true ),
+			'logged out, usersettings-like' => array( array(), '/wp/v2/usersettings', true ),
+			'subscriber, users list'        => array( array( 'subscriber' ), '/wp/v2/users', true ),
+		);
+	}
+
+	/**
+	 * The strict defaults deny logged-out visitors everything and leave every role unmanaged (7.9, 7.10).
+	 */
+	public function test_strict_defaults_deny_logged_out_everything() {
+		$this->assertFalse( Access::is_allowed( Settings::strict_defaults(), array(), '/wp/v2/posts', 'wp/v2' ) );
+		$this->assertTrue( Access::is_allowed( Settings::strict_defaults(), array( 'subscriber' ), '/wp/v2/posts', 'wp/v2' ) );
 	}
 
 	/**
@@ -99,17 +127,18 @@ class Test_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An unusable 1.x option, or only the pre-1.6 whitelist: fresh defaults, stored (7.9, 7.10).
+	 * An unusable 1.x option, or only the pre-1.6 whitelist: the strict defaults, stored, since the
+	 * users-only fresh defaults would loosen these sites (7.9, 7.10).
 	 *
 	 * @dataProvider unusable_1x
 	 *
 	 * @param string $option 1.x option name.
 	 * @param mixed  $value  Its value.
 	 */
-	public function test_unusable_1x_stores_defaults( $option, $value ) {
+	public function test_unusable_1x_stores_strict_defaults( $option, $value ) {
 		add_option( $option, $value );
-		$this->assertSame( Settings::defaults(), Settings::load() );
-		$this->assertSame( Settings::defaults(), get_option( Settings::OPTION ) );
+		$this->assertSame( Settings::strict_defaults(), Settings::load() );
+		$this->assertSame( Settings::strict_defaults(), get_option( Settings::OPTION ) );
 	}
 
 	/**
@@ -121,7 +150,8 @@ class Test_Settings extends WP_UnitTestCase {
 		return array(
 			'1.x option without roles' => array( Settings::OPTION_1X, array( 'default_allow' => true ) ),
 			'1.x option a string'      => array( Settings::OPTION_1X, 'garbage' ),
-			'pre-1.6 whitelist only'   => array( 'DRA_route_whitelist', array( '/wp/v2/posts' ) ),
+			'pre-1.6 whitelist only'   => array( Settings::OPTION_PRE_16, array( '/wp/v2/posts' ) ),
+			'pre-1.6 whitelist empty'  => array( Settings::OPTION_PRE_16, array() ),
 		);
 	}
 
@@ -166,23 +196,24 @@ class Test_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A row that doesn't unserialize is corrupt, not missing: lockdown.
+	 * A row that doesn't unserialize is corrupt, not missing: it falls back like a first run (6.6),
+	 * here to the fresh defaults since there's nothing else.
 	 */
-	public function test_unserialize_failure_locks_down() {
+	public function test_unserialize_failure_falls_back() {
 		$this->store_raw( 'a:2:{i:0;}' );
-		$this->assertLockdown( Settings::load() );
+		$this->assertSame( Settings::defaults(), Settings::load() );
 	}
 
 	/**
-	 * Corrupt shapes lock down: not an array, no schema, a non-integer schema.
+	 * Corrupt shapes fall back: not an array, no schema, a non-integer schema.
 	 *
 	 * @dataProvider corrupt_values
 	 *
 	 * @param mixed $value Stored value.
 	 */
-	public function test_corrupt_locks_down( $value ) {
+	public function test_corrupt_falls_back( $value ) {
 		update_option( Settings::OPTION, $value );
-		$this->assertLockdown( Settings::load() );
+		$this->assertSame( Settings::defaults(), Settings::load() );
 	}
 
 	/**
@@ -202,9 +233,9 @@ class Test_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Settings from a newer schema can't be interpreted safely: lockdown.
+	 * Settings from a newer schema can't be interpreted safely: they fall back like corrupt ones.
 	 */
-	public function test_future_schema_locks_down() {
+	public function test_future_schema_falls_back() {
 		update_option(
 			Settings::OPTION,
 			array(
@@ -213,29 +244,47 @@ class Test_Settings extends WP_UnitTestCase {
 				'roles'      => array(),
 			)
 		);
-		$this->assertLockdown( Settings::load() );
+		$this->assertSame( Settings::defaults(), Settings::load() );
 	}
 
 	/**
-	 * Unusable settings are moved, byte for byte, to a non-autoloaded backup, and lockdown is stored
-	 * in their place, so later loads stay locked down instead of migrating 1.x again (6.6).
+	 * Unusable settings are moved, byte for byte, to a non-autoloaded backup, and the fallback is
+	 * stored in their place: here the 1.x option, migrated again (6.6, fallback step 2).
 	 *
 	 * @dataProvider unusable_raw
 	 *
 	 * @param string $raw Raw stored option_value.
 	 */
-	public function test_unusable_set_aside_and_lockdown_stored( $raw ) {
+	public function test_unusable_set_aside_and_1x_migrated_again( $raw ) {
 		add_option( Settings::OPTION_1X, array( 'roles' => array( 'none' => array( 'default_allow' => true ) ) ) );
 		$this->store_raw( $raw );
 
-		$this->assertLockdown( Settings::load() );
+		$settings = Settings::load();
 
+		$this->assertSame( array( 'default' => true ), $settings['logged_out'] );
+		$this->assertArrayHasKey( 'migration', $settings );
 		$this->assertSame( $raw, get_option( Settings::OPTION_UNUSABLE ) );
 		$this->assertArrayNotHasKey( Settings::OPTION_UNUSABLE, wp_load_alloptions(), 'Must not be autoloaded.' );
-		$this->assertSame( array( 'schema' => Settings::SCHEMA ), get_option( Settings::OPTION ) );
+		$this->assertSame( $settings, get_option( Settings::OPTION ) );
 
 		wp_cache_flush();
-		$this->assertSame( array( 'schema' => Settings::SCHEMA ), Settings::load(), 'Must stay locked down, not migrate again.' );
+		$this->assertSame( $settings, Settings::load(), 'Must use the stored result, not fall back again.' );
+	}
+
+	/**
+	 * Unusable settings with no 1.x option fall back to the fresh defaults, stored (fallback step 3),
+	 * or to the strict defaults when only the pre-1.6 whitelist exists (7.9).
+	 */
+	public function test_unusable_without_1x_stores_defaults() {
+		$this->store_raw( 'a:2:{i:0;}' );
+		$this->assertSame( Settings::defaults(), Settings::load() );
+		$this->assertSame( Settings::defaults(), get_option( Settings::OPTION ) );
+
+		delete_option( Settings::OPTION_UNUSABLE );
+		delete_option( Settings::OPTION );
+		add_option( Settings::OPTION_PRE_16, array( '/wp/v2/posts' ) );
+		$this->store_raw( 'a:2:{i:0;}' );
+		$this->assertSame( Settings::strict_defaults(), Settings::load() );
 	}
 
 	/**
@@ -252,15 +301,33 @@ class Test_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An earlier backup is never overwritten: the new unusable value stays where it is, still locked down.
+	 * A newer unusable value replaces an earlier backup and takes the normal path (6.6).
 	 */
-	public function test_existing_backup_kept() {
+	public function test_newer_unusable_replaces_backup() {
 		add_option( Settings::OPTION_UNUSABLE, 'earlier', '', false );
 		$this->store_raw( 'a:2:{i:0;}' );
 
-		$this->assertLockdown( Settings::load() );
+		$this->assertSame( Settings::defaults(), Settings::load() );
 
-		$this->assertSame( 'earlier', get_option( Settings::OPTION_UNUSABLE ) );
+		$this->assertSame( 'a:2:{i:0;}', get_option( Settings::OPTION_UNUSABLE ) );
+		$this->assertSame( Settings::defaults(), get_option( Settings::OPTION ) );
+	}
+
+	/**
+	 * If the backup can't be written, the fallback is used for this request only and the unusable
+	 * value stays where it is, so nothing is destroyed (6.6).
+	 */
+	public function test_failed_backup_falls_back_without_storing() {
+		$refuse = static function ( $value, $old_value ) {
+			return $old_value; // update_option() then writes nothing.
+		};
+		add_filter( 'pre_update_option_' . Settings::OPTION_UNUSABLE, $refuse, 10, 2 );
+		$this->store_raw( 'a:2:{i:0;}' );
+
+		$this->assertSame( Settings::defaults(), Settings::load() );
+
+		remove_filter( 'pre_update_option_' . Settings::OPTION_UNUSABLE, $refuse, 10 );
+		$this->assertFalse( get_option( Settings::OPTION_UNUSABLE ) );
 		$this->assertSame( 'a:2:{i:0;}', $this->raw( Settings::OPTION ) );
 	}
 }
