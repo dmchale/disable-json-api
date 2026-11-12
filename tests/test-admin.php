@@ -6,6 +6,7 @@
  */
 
 use BinaryTemplar\DisableRestApi\Admin;
+use BinaryTemplar\DisableRestApi\Settings;
 
 /**
  * Settings page shell: menu entry, Plugins screen link, tabs.
@@ -42,6 +43,27 @@ class Test_Admin extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The stylesheet loads on this page only.
+	 */
+	public function test_stylesheet_only_on_this_page() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$hook = Admin::add_page();
+
+		Admin::enqueue( 'index.php' );
+		$this->assertFalse( wp_style_is( 'disable-rest-api-admin' ) );
+		Admin::enqueue( $hook );
+		$this->assertTrue( wp_style_is( 'disable-rest-api-admin' ) );
+	}
+
+	/**
+	 * The VERSION constant matches the plugin header, so a release can't ship stale cached assets.
+	 */
+	public function test_version_constant_matches_header() {
+		$header = get_file_data( dirname( __DIR__ ) . '/disable-json-api.php', array( 'Version' => 'Version' ) );
+		$this->assertSame( $header['Version'], BinaryTemplar\DisableRestApi\VERSION );
+	}
+
+	/**
 	 * The Settings link comes first in the plugin's row.
 	 */
 	public function test_settings_link_first() {
@@ -74,5 +96,85 @@ class Test_Admin extends WP_UnitTestCase {
 		$this->assertSame( 5, substr_count( $html, '<a ' ) );
 		$this->assertMatchesRegularExpression( '/Overview.*Rules.*Denied.*Telemetry.*Settings/s', $html );
 		$this->assertMatchesRegularExpression( '/tab=rules" class="nav-tab nav-tab-active" aria-current="page"/', $html );
+	}
+
+	/**
+	 * Each row's text is picked from the stored rules; the count is rules against the default.
+	 */
+	public function test_reach_texts() {
+		$this->assertSame( 'Everything except user accounts', Admin::reach( Settings::defaults()['logged_out'] )['text'] );
+		$this->assertSame(
+			'Nothing at all',
+			Admin::reach(
+				array(
+					'default'  => 1, // Only true allows.
+					'prefixes' => array( '/wp/v2/users' => false ),
+				)
+			)['text']
+		);
+		$this->assertSame( 'Everything', Admin::reach( array( 'default' => true ) )['text'] );
+		$this->assertSame( 'Nothing at all', Admin::reach( array( 'default' => false ) )['text'] );
+		$this->assertSame( 'Nothing at all', Admin::reach( 'broken' )['text'] );
+		$this->assertSame(
+			'Everything except 2 blocked',
+			Admin::reach(
+				array(
+					'default'    => true,
+					'namespaces' => array( 'wp/v2' => true ), // On hold: matches the default, not counted.
+					'prefixes'   => array( '/wp/v2/users' => false ),
+					'routes'     => array( '/' => false ),
+				)
+			)['text']
+		);
+		$this->assertSame(
+			'Nothing except 1 allowed',
+			Admin::reach(
+				array(
+					'default'    => false,
+					'namespaces' => array( 'wp/v2' => true ),
+				)
+			)['text']
+		);
+	}
+
+	/**
+	 * Overview lists logged-out visitors and managed roles, and counts the unmanaged ones.
+	 */
+	public function test_overview_rows() {
+		$settings                    = Settings::defaults();
+		$settings['roles']['editor'] = array( 'default' => false );
+		update_option( Settings::OPTION, $settings );
+		$GLOBALS['title'] = 'Disable REST API Settings';
+
+		ob_start();
+		Admin::render();
+		$html = ob_get_clean();
+
+		$this->assertMatchesRegularExpression( '/Logged-out visitors.*Everything except user accounts.*Editor.*Nothing at all/s', $html );
+		$this->assertStringContainsString( ( count( wp_roles()->get_names() ) - 1 ) . ' roles not configured yet', $html );
+		$this->assertStringContainsString( 'Administrator, Author', $html );
+		$this->assertStringContainsString( 'tab=rules">Manage a role', $html );
+		$this->assertSame( 1, substr_count( $html, 'is-warn' ), 'Only the unconfigured roles need action.' );
+	}
+
+	/**
+	 * Logged-out visitors reaching everything is flagged; a role choosing that is not.
+	 */
+	public function test_visitors_reaching_everything_warns() {
+		update_option(
+			Settings::OPTION,
+			array(
+				'schema'     => Settings::SCHEMA,
+				'logged_out' => array( 'default' => true ),
+				'roles'      => array_fill_keys( array_keys( wp_roles()->get_names() ), array( 'default' => true ) ),
+			)
+		);
+		$GLOBALS['title'] = 'Disable REST API Settings';
+
+		ob_start();
+		Admin::render();
+		$html = ob_get_clean();
+
+		$this->assertSame( 1, substr_count( $html, 'is-warn' ), 'Every role is configured, so only the visitors row needs action.' );
 	}
 }

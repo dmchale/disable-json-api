@@ -23,6 +23,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Must match the Version header above (tests/test-admin.php checks it). Busts browser caches for our assets.
+const VERSION = '2.0-alpha';
+
 require_once __DIR__ . '/includes/requirements.php';
 
 if ( ! requirements_met() ) {

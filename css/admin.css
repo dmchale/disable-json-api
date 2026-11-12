@@ -1,0 +1,76 @@
+/* Disable REST API settings page. Colours are WordPress admin's own. */
+
+.dra-box {
+	max-width: 1040px;
+	margin: 20px 0;
+	background: #fff;
+	border: 1px solid #c3c4c7;
+}
+
+.dra-box-h {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 10px 12px;
+	border-bottom: 1px solid #c3c4c7;
+}
+
+.dra-box-h h2 {
+	margin: 0;
+	font-size: 14px;
+}
+
+.dra-row {
+	display: grid;
+	grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto;
+	gap: 16px;
+	align-items: center;
+	padding: 12px;
+	border-top: 1px solid #f0f0f1;
+}
+
+.dra-box-h + .dra-row {
+	border-top: 0;
+}
+
+.dra-who {
+	font-weight: 600;
+	color: #1d2327;
+}
+
+.dra-state {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-weight: 600;
+	color: #1d2327;
+}
+
+/* Colour only means "needs your action", never "secure". */
+.dra-state.is-warn {
+	color: #996800;
+}
+
+.dra-desc {
+	margin: 4px 0 0;
+	color: #646970;
+}
+
+.dra-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+@media screen and (max-width: 782px) {
+	.dra-row {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 8px;
+	}
+
+	.dra-actions {
+		justify-content: flex-start;
+	}
+}
