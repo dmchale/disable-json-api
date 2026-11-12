@@ -38,6 +38,7 @@ final class Admin {
 		add_action( 'admin_menu', array( self::class, 'add_page' ) );
 		add_filter( "plugin_action_links_{$basename}", array( self::class, 'action_links' ) );
 		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue' ) );
+		Overview_Tab::register();
 	}
 
 	/**

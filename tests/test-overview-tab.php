@@ -23,6 +23,98 @@ class Test_Overview_Tab extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Clears request data.
+	 */
+	public function tear_down() {
+		unset( $_REQUEST['_wpnonce'], $_GET['dra_saved'] );
+		parent::tear_down();
+	}
+
+	/**
+	 * "Keep full access" stores every unconfigured role as allow-everything and leaves the rest alone.
+	 */
+	public function test_keep_full_access() {
+		$settings                    = Settings::defaults();
+		$settings['roles']['editor'] = array( 'default' => false );
+		update_option( Settings::OPTION, $settings );
+
+		Overview_Tab::keep_full_access();
+
+		$stored = get_option( Settings::OPTION );
+		$this->assertSame( $settings['logged_out'], $stored['logged_out'] );
+		$this->assertSame( array( 'default' => false ), $stored['roles']['editor'] );
+		$this->assertSame( array(), array_diff_key( wp_roles()->get_names(), $stored['roles'] ), 'Every role is configured now.' );
+		$this->assertSame( array( 'default' => true ), $stored['roles']['subscriber'] );
+	}
+
+	/**
+	 * A malformed roles list is left alone: it denies every role, and full access would loosen that.
+	 */
+	public function test_keep_full_access_leaves_malformed_roles() {
+		$settings          = Settings::defaults();
+		$settings['roles'] = 'broken';
+		update_option( Settings::OPTION, $settings );
+
+		Overview_Tab::keep_full_access();
+
+		$this->assertSame( 'broken', get_option( Settings::OPTION )['roles'] );
+	}
+
+	/**
+	 * The form handler needs a valid nonce and an admin, then saves and redirects back.
+	 */
+	public function test_keep_full_access_handler_checks_nonce_and_capability() {
+		update_option( Settings::OPTION, Settings::defaults() );
+		add_filter(
+			'wp_redirect',
+			function ( $location ) {
+				throw new Exception( $location ); // Stops before the handler's exit.
+			}
+		);
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertRefused( null );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertRefused( wp_create_nonce( Overview_Tab::KEEP_FULL_ACCESS ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$_REQUEST['_wpnonce'] = wp_create_nonce( Overview_Tab::KEEP_FULL_ACCESS );
+		try {
+			Overview_Tab::handle_keep_full_access();
+			$this->fail( 'Expected a redirect.' );
+		} catch ( WPDieException $e ) {
+			$this->fail( 'Admin with a valid nonce was refused.' );
+		} catch ( Exception $e ) {
+			$this->assertStringContainsString( 'page=disable_rest_api_settings&dra_saved=1', $e->getMessage() );
+		}
+		$this->assertArrayHasKey( 'subscriber', get_option( Settings::OPTION )['roles'] );
+	}
+
+	/**
+	 * Asserts the handler refuses the request with this nonce and saves nothing.
+	 *
+	 * @param string|null $nonce Nonce to send, or null for none.
+	 */
+	private function assertRefused( $nonce ) {
+		$_REQUEST['_wpnonce'] = $nonce;
+		try {
+			Overview_Tab::handle_keep_full_access();
+			$this->fail( 'Expected the request to be refused.' );
+		} catch ( WPDieException $e ) {
+			$this->assertSame( array(), get_option( Settings::OPTION )['roles'] );
+		}
+	}
+
+	/**
+	 * After saving, the tab shows the success message.
+	 */
+	public function test_saved_message() {
+		$_GET['dra_saved'] = '1';
+		$this->assertStringContainsString( 'Saved. Those roles keep full access.', $this->render() );
+	}
+
+	/**
 	 * Prints the tab and returns its HTML.
 	 *
 	 * @return string
@@ -86,6 +178,7 @@ class Test_Overview_Tab extends WP_UnitTestCase {
 		$this->assertStringContainsString( ( count( wp_roles()->get_names() ) - 1 ) . ' roles not configured yet', $html );
 		$this->assertStringContainsString( 'Administrator, Author', $html );
 		$this->assertStringContainsString( 'tab=rules">Manage a role', $html );
+		$this->assertStringContainsString( 'Keep full access for all ' . ( count( wp_roles()->get_names() ) - 1 ) . ' roles', $html );
 		$this->assertSame( 1, substr_count( $html, 'is-warn' ), 'Only the unconfigured roles need action.' );
 	}
 
