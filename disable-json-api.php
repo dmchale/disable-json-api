@@ -43,5 +43,6 @@ Dispatch_Guard::register();
 
 if ( is_admin() ) {
 	require_once __DIR__ . '/includes/class-admin.php';
+	require_once __DIR__ . '/includes/admin/class-overview-tab.php';
 	Admin::register( plugin_basename( __FILE__ ) );
 }
