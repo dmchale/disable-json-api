@@ -37,3 +37,8 @@ require_once __DIR__ . '/includes/class-migration.php';
 require_once __DIR__ . '/includes/class-dispatch-guard.php';
 
 Dispatch_Guard::register();
+
+if ( is_admin() ) {
+	require_once __DIR__ . '/includes/class-admin.php';
+	Admin::register( plugin_basename( __FILE__ ) );
+}

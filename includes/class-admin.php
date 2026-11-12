@@ -1,0 +1,120 @@
+<?php
+/**
+ * Admin: the settings page.
+ *
+ * @package Disable_REST_API
+ */
+
+namespace BinaryTemplar\DisableRestApi;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * The settings page under Settings, with its tabs ("Admin screen: structure"). Same
+ * menu location, slug and capability as 1.x, so bookmarks keep working.
+ */
+final class Admin {
+
+	const SLUG = 'disable_rest_api_settings';
+
+	const CAPABILITY = 'manage_options';
+
+	/**
+	 * Adds the hooks.
+	 *
+	 * @param string $basename Plugin basename, for the Plugins screen link.
+	 */
+	public static function register( $basename ) {
+		add_action( 'admin_menu', array( self::class, 'add_page' ) );
+		add_filter( "plugin_action_links_{$basename}", array( self::class, 'action_links' ) );
+	}
+
+	/**
+	 * Adds the page under Settings.
+	 *
+	 * @return string|false The page's hook suffix, or false when the user can't see it.
+	 */
+	public static function add_page() {
+		return add_options_page(
+			__( 'Disable REST API Settings', 'disable-json-api' ),
+			__( 'Disable REST API', 'disable-json-api' ),
+			self::CAPABILITY,
+			self::SLUG,
+			array( self::class, 'render' )
+		);
+	}
+
+	/**
+	 * Puts a Settings link first in the plugin's row on the Plugins screen.
+	 *
+	 * @param array $links Action links.
+	 * @return array
+	 */
+	public static function action_links( $links ) {
+		array_unshift( $links, '<a href="' . esc_url( self::url() ) . '">' . esc_html__( 'Settings', 'disable-json-api' ) . '</a>' );
+		return $links;
+	}
+
+	/**
+	 * The tabs in display order, slug => label.
+	 *
+	 * @return array
+	 */
+	public static function tabs() {
+		return array(
+			'overview'  => __( 'Overview', 'disable-json-api' ),
+			'rules'     => __( 'Rules', 'disable-json-api' ),
+			'denied'    => __( 'Denied', 'disable-json-api' ),
+			'telemetry' => __( 'Telemetry', 'disable-json-api' ),
+			'settings'  => __( 'Settings', 'disable-json-api' ),
+		);
+	}
+
+	/**
+	 * The requested tab, or Overview when none or an unknown one is asked for.
+	 *
+	 * @return string
+	 */
+	public static function current_tab() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only picks which tab to show.
+		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
+		return array_key_exists( $tab, self::tabs() ) ? $tab : 'overview';
+	}
+
+	/**
+	 * URL of the page, optionally on a tab.
+	 *
+	 * @param string $tab Tab slug, or '' for the landing tab.
+	 * @return string
+	 */
+	public static function url( $tab = '' ) {
+		$url = admin_url( 'options-general.php?page=' . self::SLUG );
+		return '' === $tab ? $url : add_query_arg( 'tab', $tab, $url );
+	}
+
+	/**
+	 * Prints the page. WordPress has already checked the capability before calling this.
+	 */
+	public static function render() {
+		$tabs    = self::tabs();
+		$current = self::current_tab();
+		?>
+		<div class="wrap">
+			<h1><?php echo esc_html( get_admin_page_title() ); ?></h1>
+			<nav class="nav-tab-wrapper" aria-label="<?php esc_attr_e( 'Settings tabs', 'disable-json-api' ); ?>">
+				<?php foreach ( $tabs as $slug => $label ) : ?>
+					<?php if ( $slug === $current ) : ?>
+						<a href="<?php echo esc_url( self::url( $slug ) ); ?>" class="nav-tab nav-tab-active" aria-current="page"><?php echo esc_html( $label ); ?></a>
+					<?php else : ?>
+						<a href="<?php echo esc_url( self::url( $slug ) ); ?>" class="nav-tab"><?php echo esc_html( $label ); ?></a>
+					<?php endif; ?>
+				<?php endforeach; ?>
+			</nav>
+			<h2><?php echo esc_html( $tabs[ $current ] ); ?></h2>
+			<p><?php esc_html_e( 'This tab is not built yet.', 'disable-json-api' ); ?></p>
+		</div>
+		<?php
+	}
+}
