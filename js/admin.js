@@ -134,7 +134,42 @@
 				var inherited = families[ set.getAttribute( 'data-dra-in' ) ] || base;
 				paint( set, own || inherited[ 0 ], own ? rule : inherited[ 1 ], sets );
 			} );
+
+			// Where the pending changes are: on the group in the list, and on each family's header.
+			var link = panes.querySelector( '.dra-groups a[data-dra-show="' + section.id + '"]' );
+			var eff = link.querySelector( '.dra-eff' );
+			var allowed = 'allow' === ( group && picked( group ) || panes.getAttribute( 'data-dra-default' ) );
+			eff.className = 'dra-eff ' + ( allowed ? 'is-allow' : 'is-block' );
+			eff.textContent = allowed ? i18n.__( 'Allowed', 'disable-json-api' ) : i18n.__( 'Blocked', 'disable-json-api' );
+			count( link.querySelector( '.dra-gmeta' ), null, pendingIn( section, sets ) );
+			section.querySelectorAll( '.dra-fam' ).forEach( function ( family ) {
+				var summary = family.querySelector( 'summary' );
+				count( summary, summary.querySelector( '.dra-eff' ), pendingIn( family, sets ) );
+			} );
 		} );
+	}
+
+	// How many of the changed radio groups sit inside an element.
+	function pendingIn( element, sets ) {
+		return sets.filter( function ( set ) {
+			return element.contains( set );
+		} ).length;
+	}
+
+	// Shows "N unsaved changes" in an element (before `before`, or at the end), or hides it at zero.
+	function count( element, before, number ) {
+		var note = element.querySelector( '.dra-count' );
+		if ( ! note ) {
+			note = document.createElement( 'span' );
+			note.className = 'dra-count';
+			element.insertBefore( note, before );
+		}
+		note.hidden = ! number;
+		note.textContent = i18n.sprintf(
+			/* translators: %s: number of changes */
+			i18n._n( '%s unsaved change', '%s unsaved changes', number, 'disable-json-api' ),
+			number
+		);
 	}
 
 	// Group list: every group is already on the page, so switching just shows another one.

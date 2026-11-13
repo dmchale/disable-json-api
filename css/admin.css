@@ -423,6 +423,21 @@
 	color: #646970;
 }
 
+/* Pending changes in a group or family, in the same amber as the Unsaved tag. */
+.dra-count {
+	font-size: 12px;
+	font-weight: 600;
+	color: #996800;
+}
+
+.dra-gmeta .dra-count {
+	display: block;
+}
+
+.dra-count[hidden] {
+	display: none;
+}
+
 .dra-unsaved {
 	margin-inline-start: 6px;
 	padding: 0 5px;
