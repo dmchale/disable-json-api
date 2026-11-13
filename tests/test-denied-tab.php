@@ -19,7 +19,70 @@ class Test_Denied_Tab extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		$_GET = array();
+		unset( $_REQUEST['_wpnonce'] );
 		parent::tear_down();
+	}
+
+	/**
+	 * Clear log needs a valid nonce and an admin, then deletes every entry and redirects back with a message.
+	 */
+	public function test_clear_log() {
+		update_option( Denied_Log::OPTION, array( 'a' => self::entry( '/wp/v2/users' ) ) );
+		add_filter(
+			'wp_redirect',
+			function ( $location ) {
+				throw new Exception( $location ); // Stops before the handler's exit.
+			}
+		);
+		$refused = function ( $nonce ) {
+			$_REQUEST['_wpnonce'] = $nonce;
+			try {
+				Denied_Tab::handle_clear();
+				$this->fail( 'Expected the request to be refused.' );
+			} catch ( WPDieException $e ) {
+				$this->assertNotEmpty( Denied_Log::entries() );
+			}
+		};
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$refused( null );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$refused( wp_create_nonce( Denied_Tab::CLEAR ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$_REQUEST['_wpnonce'] = wp_create_nonce( Denied_Tab::CLEAR );
+		try {
+			Denied_Tab::handle_clear();
+			$this->fail( 'Expected a redirect.' );
+		} catch ( WPDieException $e ) {
+			$this->fail( 'Admin with a valid nonce was refused.' );
+		} catch ( Exception $e ) {
+			$this->assertStringContainsString( 'tab=denied', $e->getMessage() );
+			$this->assertStringContainsString( 'dra_notice=log-cleared', $e->getMessage() );
+		}
+		$this->assertFalse( get_option( Denied_Log::OPTION ) );
+		$this->assertStringContainsString( 'Cleared the denied log.', $this->render( array( 'dra_notice' => 'log-cleared' ) ) );
+	}
+
+	/**
+	 * The Clear log button only shows when there's something to clear, and its confirmation counts ignored entries too.
+	 */
+	public function test_clear_log_button() {
+		$this->assertStringNotContainsString( 'Clear log', $this->render() );
+
+		$ignored            = self::entry( '/wp/v2/posts' );
+		$ignored['ignored'] = true;
+		update_option(
+			Denied_Log::OPTION,
+			array(
+				'a' => self::entry( '/wp/v2/users' ),
+				'b' => $ignored,
+			)
+		);
+		$html = $this->render();
+		$this->assertStringContainsString( 'Clear log', $html );
+		$this->assertStringContainsString( 'value="' . Denied_Tab::CLEAR . '"', $html );
+		$this->assertStringContainsString( 'This permanently deletes all 2 entries.', $html );
 	}
 
 	/**

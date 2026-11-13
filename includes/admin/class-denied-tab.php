@@ -32,17 +32,56 @@ final class Denied_Tab {
 	);
 
 	/**
+	 * Form action (and nonce action) for "Clear log".
+	 */
+	const CLEAR = 'disable_rest_api_clear_denied_log';
+
+	/**
+	 * Adds the tab's form handlers.
+	 */
+	public static function register() {
+		add_action( 'admin_post_' . self::CLEAR, array( self::class, 'handle_clear' ) );
+	}
+
+	/**
+	 * Handles the "Clear log" form POST: deletes every entry, ignored ones included, then goes back to the tab.
+	 */
+	public static function handle_clear() {
+		check_admin_referer( self::CLEAR );
+		if ( ! current_user_can( Admin::CAPABILITY ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to change these settings.', 'disable-json-api' ), 403 );
+		}
+
+		delete_option( Denied_Log::OPTION );
+		Admin::redirect( 'log-cleared', 'denied' );
+	}
+
+	/**
+	 * Messages a form handler can ask for after redirecting back (Admin::notice()).
+	 *
+	 * @return array Key => array( text, type ).
+	 */
+	public static function notices() {
+		return array(
+			'log-cleared' => array( __( 'Cleared the denied log.', 'disable-json-api' ), 'success' ),
+		);
+	}
+
+	/**
 	 * Prints the tab.
 	 */
 	public static function render() {
+		Admin::notice( self::notices() );
+
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- only picks the sort and page shown.
 		$orderby = isset( $_GET['orderby'] ) && is_string( $_GET['orderby'] ) && isset( self::SORTS[ $_GET['orderby'] ] ) ? sanitize_key( $_GET['orderby'] ) : array_key_first( self::SORTS );
 		$order   = isset( $_GET['order'] ) && in_array( $_GET['order'], array( 'asc', 'desc' ), true ) ? sanitize_key( $_GET['order'] ) : self::SORTS[ $orderby ];
 		$paged   = isset( $_GET['paged'] ) ? absint( $_GET['paged'] ) : 1;
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 
+		$all     = Denied_Log::entries();
 		$entries = array_filter(
-			Denied_Log::entries(),
+			$all,
 			function ( $entry ) {
 				return empty( $entry['ignored'] );
 			}
@@ -56,16 +95,32 @@ final class Denied_Tab {
 		rest_get_server()->get_routes(); // Fills in the route options the "View in Rules" links read.
 		?>
 		<div class="dra-box dra-intro">
-			<p><?php esc_html_e( 'View all recently blocked requests below. Allow any that you want from here.', 'disable-json-api' ); ?></p>
-			<p class="dra-desc">
+			<div>
+				<p><?php esc_html_e( 'View all recently blocked requests below. Allow any that you want from here.', 'disable-json-api' ); ?></p>
+				<p class="dra-desc">
+					<?php
+					/* translators: %d: how many entries the log keeps */
+					echo esc_html( sprintf( __( 'The log keeps up to %d entries, one for each endpoint and who it blocked.', 'disable-json-api' ), Denied_Log::CAP ) );
+					if ( 'normal' === $level ) {
+						echo ' ' . esc_html__( 'Repeat blocks are counted at most once a minute per entry.', 'disable-json-api' );
+					}
+					?>
+				</p>
+			</div>
+			<?php if ( $all ) : ?>
 				<?php
-				/* translators: %d: how many entries the log keeps */
-				echo esc_html( sprintf( __( 'The log keeps up to %d entries, one for each endpoint and who it blocked.', 'disable-json-api' ), Denied_Log::CAP ) );
-				if ( 'normal' === $level ) {
-					echo ' ' . esc_html__( 'Repeat blocks are counted at most once a minute per entry.', 'disable-json-api' );
-				}
+				$confirm = __( 'Clear the denied log?', 'disable-json-api' ) . "\n\n" . sprintf(
+					/* translators: %d: number of log entries */
+					_n( 'This permanently deletes %d entry. Your rules don\'t change.', 'This permanently deletes all %d entries. Your rules don\'t change.', count( $all ), 'disable-json-api' ),
+					count( $all )
+				);
 				?>
-			</p>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-dra-confirm="<?php echo esc_attr( $confirm ); ?>">
+					<input type="hidden" name="action" value="<?php echo esc_attr( self::CLEAR ); ?>">
+					<?php wp_nonce_field( self::CLEAR ); ?>
+					<button type="submit" class="button dra-button-delete"><?php esc_html_e( 'Clear log…', 'disable-json-api' ); ?></button>
+				</form>
+			<?php endif; ?>
 		</div>
 		<?php
 		if ( 'off' === $level ) {

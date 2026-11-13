@@ -46,6 +46,7 @@ final class Admin {
 		add_filter( 'removable_query_args', array( self::class, 'removable_query_args' ) );
 		Overview_Tab::register();
 		Rules_Tab::register();
+		Denied_Tab::register();
 	}
 
 	/**

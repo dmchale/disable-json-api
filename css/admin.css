@@ -698,6 +698,22 @@
 /* Denied tab. The lists are core list tables; these only add what core doesn't have. */
 .dra-intro {
 	padding: 10px 12px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px 24px;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.dra-wrap .button.dra-button-delete {
+	border-color: #b32d2e;
+	color: #b32d2e;
+}
+
+.dra-wrap .button.dra-button-delete:hover,
+.dra-wrap .button.dra-button-delete:focus {
+	border-color: #8a2424;
+	color: #8a2424;
 }
 
 .dra-intro p {
