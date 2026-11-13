@@ -108,6 +108,49 @@ final class Denied_Log {
 	}
 
 	/**
+	 * The entries the current rules would still block, each with its reasons worked out again from
+	 * those rules. An entry allowed since it was logged is left out but kept, so it comes back with
+	 * its history if it's blocked again. Call only after the REST routes are registered.
+	 *
+	 * @param array $settings Current settings.
+	 * @return array Key => entry.
+	 */
+	public static function still_blocked( array $settings ) {
+		$server = rest_get_server();
+		$out    = array();
+		foreach ( self::entries() as $key => $entry ) {
+			$route   = isset( $entry['route'] ) && is_string( $entry['route'] ) ? $entry['route'] : null;
+			$options = null === $route ? null : $server->get_route_options( $route );
+			// An endpoint that's gone has no namespace now; its rules are judged without one.
+			$route_namespace = is_array( $options ) && isset( $options['namespace'] ) ? (string) $options['namespace'] : null;
+			$roles           = ! empty( $entry['signed_in'] ) && is_array( $entry['roles'] ?? null ) ? $entry['roles'] : array();
+			if ( Access::is_allowed( $settings, $roles, $route, $route_namespace ) ) {
+				continue;
+			}
+			$entry['reasons'] = self::reasons( $settings, $roles, $route, $route_namespace );
+			$out[ $key ]      = $entry;
+		}
+		return $out;
+	}
+
+	/**
+	 * Marks one entry ignored, or not. It stays in the log and keeps counting either way.
+	 *
+	 * @param string $key     Entry key.
+	 * @param bool   $ignored Whether to ignore it.
+	 * @return bool False when there's no such entry (e.g. dropped by the cap since the page loaded).
+	 */
+	public static function set_ignored( $key, $ignored ) {
+		$log = self::entries();
+		if ( ! isset( $log[ $key ] ) ) {
+			return false;
+		}
+		$log[ $key ]['ignored'] = (bool) $ignored;
+		update_option( self::OPTION, $log, false );
+		return true;
+	}
+
+	/**
 	 * Drops the entries seen least recently, leaving room for one more under the cap.
 	 *
 	 * @param array $log Log entries.

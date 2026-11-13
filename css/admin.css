@@ -705,6 +705,20 @@
 	justify-content: space-between;
 }
 
+.dra-inline {
+	display: inline;
+}
+
+/* Core's subsubsub floats; the list headings start below it. */
+.dra-views {
+	float: none;
+	margin-top: 12px;
+}
+
+.dra-views-desc {
+	margin: 4px 0 0;
+}
+
 .dra-wrap .button.dra-button-delete {
 	border-color: #b32d2e;
 	color: #b32d2e;
@@ -739,12 +753,14 @@
 }
 
 .dra-denied .dra-num {
-	text-align: right;
+	text-align: center;
 	white-space: nowrap;
 }
 
+/* Core floats the heading's parts left inside a block link; as flex items they can be centred. */
 .dra-denied th.dra-num a {
-	justify-content: flex-end;
+	display: flex;
+	justify-content: center;
 }
 
 /* Blocked by a default rather than a rule the admin set: possibly real breakage. */

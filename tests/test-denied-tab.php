@@ -8,11 +8,22 @@
 use BinaryTemplar\DisableRestApi\Denied_Log;
 use BinaryTemplar\DisableRestApi\Denied_Tab;
 use BinaryTemplar\DisableRestApi\Preferences;
+use BinaryTemplar\DisableRestApi\Settings;
 
 /**
  * Denied tab: listing the log ("Denied tab details").
  */
 class Test_Denied_Tab extends WP_UnitTestCase {
+
+	/**
+	 * Rules that block everything for logged-out visitors and subscribers, so the sample entries are all still blocked.
+	 */
+	public function set_up() {
+		parent::set_up();
+		$settings                        = Settings::strict_defaults();
+		$settings['roles']['subscriber'] = array( 'default' => false );
+		update_option( Settings::OPTION, $settings );
+	}
 
 	/**
 	 * Clears request data.
@@ -83,6 +94,128 @@ class Test_Denied_Tab extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Clear log', $html );
 		$this->assertStringContainsString( 'value="' . Denied_Tab::CLEAR . '"', $html );
 		$this->assertStringContainsString( 'This permanently deletes all 2 entries.', $html );
+	}
+
+	/**
+	 * Runs the Ignore handler as an admin with a valid nonce and returns where it redirected.
+	 *
+	 * @param string $key    Entry key.
+	 * @param string $ignore '1' to ignore, '0' to stop ignoring.
+	 * @return string
+	 */
+	private function post_ignore( $key, $ignore ) {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$_REQUEST['_wpnonce'] = wp_create_nonce( Denied_Tab::IGNORE );
+		$_POST['entry']       = $key;
+		$_POST['ignore']      = $ignore;
+		add_filter(
+			'wp_redirect',
+			function ( $location ) {
+				throw new Exception( $location ); // Stops before the handler's exit.
+			}
+		);
+		try {
+			Denied_Tab::handle_ignore();
+		} catch ( WPDieException $e ) {
+			$this->fail( 'Admin with a valid nonce was refused.' );
+		} catch ( Exception $e ) {
+			return $e->getMessage();
+		} finally {
+			unset( $_POST['entry'], $_POST['ignore'] );
+		}
+		$this->fail( 'Expected a redirect.' );
+	}
+
+	/**
+	 * Ignore moves an entry to Ignored; Stop ignoring brings it back. Each says so and lands on the list it came from.
+	 */
+	public function test_ignore_and_stop_ignoring() {
+		update_option(
+			Denied_Log::OPTION,
+			array(
+				'~logged-out /wp/v2/users' => self::entry( '/wp/v2/users' ),
+				'~logged-out /wp/v2/posts' => self::entry( '/wp/v2/posts' ),
+			)
+		);
+
+		$html = $this->render();
+		$this->assertStringContainsString( 'value="' . Denied_Tab::IGNORE . '"', $html );
+		$this->assertStringContainsString( 'Ignore /wp/v2/users for logged-out visitors?', $html );
+		$this->assertMatchesRegularExpression( '/All <span class="count">\(2\)/', $html );
+
+		$location = $this->post_ignore( '~logged-out /wp/v2/users', '1' );
+		$this->assertStringContainsString( 'dra_notice=ignored', $location );
+		$this->assertStringNotContainsString( 'view=', $location );
+		$this->assertTrue( Denied_Log::entries()['~logged-out /wp/v2/users']['ignored'] );
+
+		$html = $this->render();
+		$this->assertStringNotContainsString( '/wp/v2/users<', $html );
+		$this->assertMatchesRegularExpression( '/Ignored <span class="count">\(1\)/', $html );
+
+		$html = $this->render( array( 'view' => 'ignored' ) );
+		$this->assertStringContainsString( '/wp/v2/users', $html );
+		$this->assertStringNotContainsString( '/wp/v2/posts', $html );
+		$this->assertStringContainsString( 'Stop ignoring', $html );
+		$this->assertStringContainsString( 'No ignored entries for signed-in users.', $html );
+		$this->assertStringContainsString( 'orderby=last&#038;order=desc&#038;view=ignored', $html, 'Sort links keep the view.' );
+
+		$location = $this->post_ignore( '~logged-out /wp/v2/users', '0' );
+		$this->assertStringContainsString( 'dra_notice=unignored', $location );
+		$this->assertStringContainsString( 'view=ignored', $location );
+		$this->assertFalse( Denied_Log::entries()['~logged-out /wp/v2/users']['ignored'] );
+
+		$this->assertStringNotContainsString( 'dra_notice=ignored', $this->post_ignore( 'gone', '1' ) );
+	}
+
+	/**
+	 * An entry the rules allow now isn't listed or counted, but stays in the log; one still blocked
+	 * shows what blocks it now, not what blocked it then.
+	 */
+	public function test_entries_allowed_since_are_left_out() {
+		$settings                         = get_option( Settings::OPTION );
+		$settings['logged_out']['routes'] = array(
+			'/wp/v2/media' => true,
+			'/wp/v2/posts' => false,
+		);
+		update_option( Settings::OPTION, $settings );
+		update_option(
+			Denied_Log::OPTION,
+			array(
+				'~logged-out /wp/v2/media'  => self::entry( '/wp/v2/media' ),
+				'signed-in: /wp/v2/media'   => self::entry( '/wp/v2/media', 1, 1000, array( '~logged-out' => null ), array() ), // No role: the logged-out rules.
+				'~logged-out /wp/v2/posts'  => self::entry( '/wp/v2/posts' ),
+				'signed-in:editor /wp/v2/x' => self::entry( '/wp/v2/x', 1, 1000, array( 'editor' => null ), array( 'editor' ) ), // Editor is unmanaged: full access.
+			)
+		);
+
+		$html = $this->render();
+		$this->assertStringNotContainsString( '/wp/v2/media', $html );
+		$this->assertStringNotContainsString( '/wp/v2/x', $html );
+		$this->assertStringContainsString( 'Your endpoint rule', $html, 'Reason worked out from the current rules.' );
+		$this->assertMatchesRegularExpression( '/All <span class="count">\(1\)/', $html );
+		$this->assertStringContainsString( 'This permanently deletes all 4 entries.', $html, 'Clear log still deletes everything stored.' );
+		$this->assertCount( 4, Denied_Log::entries() );
+	}
+
+	/**
+	 * Ignore needs a valid nonce and an admin.
+	 */
+	public function test_ignore_refused() {
+		update_option( Denied_Log::OPTION, array( 'a' => self::entry( '/wp/v2/users' ) ) );
+		$_POST['entry']  = 'a';
+		$_POST['ignore'] = '1';
+		// An admin without a nonce, then an editor with a valid one.
+		foreach ( array( 'administrator', 'editor' ) as $role ) {
+			wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
+			$_REQUEST['_wpnonce'] = 'editor' === $role ? wp_create_nonce( Denied_Tab::IGNORE ) : null;
+			try {
+				Denied_Tab::handle_ignore();
+				$this->fail( 'Expected the request to be refused.' );
+			} catch ( WPDieException $e ) {
+				$this->assertFalse( Denied_Log::entries()['a']['ignored'] );
+			}
+		}
+		unset( $_POST['entry'], $_POST['ignore'] );
 	}
 
 	/**
@@ -257,7 +390,16 @@ class Test_Denied_Tab extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'counted at most once a minute', $html );
 		$this->assertStringNotContainsString( 'Logging is off', $html );
 
+		$this->assertStringContainsString( 'tab=settings">Change</a>', $html );
+
+		update_option( Preferences::OPTION, array( 'denied_log' => 'vigilant' ) );
+		$html = $this->render();
+		$this->assertStringContainsString( 'Every blocked request is counted. <a', $html );
+		$this->assertStringNotContainsString( 'once a minute', $html );
+
 		update_option( Preferences::OPTION, array( 'denied_log' => 'off' ) );
-		$this->assertStringContainsString( 'Logging is off', $this->render() );
+		$html = $this->render();
+		$this->assertStringContainsString( 'Logging is off', $html );
+		$this->assertStringNotContainsString( '>Change</a>', $html, 'Off has its own notice and link.' );
 	}
 }

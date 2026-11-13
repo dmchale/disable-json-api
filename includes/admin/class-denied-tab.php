@@ -37,10 +37,39 @@ final class Denied_Tab {
 	const CLEAR = 'disable_rest_api_clear_denied_log';
 
 	/**
+	 * Form action (and nonce action) for Ignore and Stop ignoring.
+	 */
+	const IGNORE = 'disable_rest_api_ignore_denied';
+
+	/**
+	 * Which entries the page lists: '' for the ones not ignored, 'ignored' for the rest.
+	 *
+	 * @var string
+	 */
+	private static $view = '';
+
+	/**
 	 * Adds the tab's form handlers.
 	 */
 	public static function register() {
 		add_action( 'admin_post_' . self::CLEAR, array( self::class, 'handle_clear' ) );
+		add_action( 'admin_post_' . self::IGNORE, array( self::class, 'handle_ignore' ) );
+	}
+
+	/**
+	 * Handles the Ignore and Stop ignoring form POST, then goes back to the list the entry was on.
+	 */
+	public static function handle_ignore() {
+		check_admin_referer( self::IGNORE );
+		if ( ! current_user_can( Admin::CAPABILITY ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to change these settings.', 'disable-json-api' ), 403 );
+		}
+		$key    = isset( $_POST['entry'] ) && is_string( $_POST['entry'] ) ? wp_unslash( $_POST['entry'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only used as a lookup key; an unknown one changes nothing.
+		$ignore = ! empty( $_POST['ignore'] );
+
+		// An entry gone since the page loaded (cap, Clear log) needs nothing more.
+		$found = Denied_Log::set_ignored( $key, $ignore );
+		Admin::redirect( $found ? ( $ignore ? 'ignored' : 'unignored' ) : '', 'denied', $ignore ? array() : array( 'view' => 'ignored' ) );
 	}
 
 	/**
@@ -64,7 +93,19 @@ final class Denied_Tab {
 	public static function notices() {
 		return array(
 			'log-cleared' => array( __( 'Cleared the denied log.', 'disable-json-api' ), 'success' ),
+			'ignored'     => array( __( 'Ignored. It stays blocked, and you\'ll find it under Ignored.', 'disable-json-api' ), 'success' ),
+			'unignored'   => array( __( 'No longer ignored. It\'s back in the main list.', 'disable-json-api' ), 'success' ),
 		);
+	}
+
+	/**
+	 * URL of the tab on the current view, with more query args.
+	 *
+	 * @param array $args Query args.
+	 * @return string
+	 */
+	private static function url( array $args = array() ) {
+		return add_query_arg( $args + ( '' === self::$view ? array() : array( 'view' => self::$view ) ), Admin::url( 'denied' ) );
 	}
 
 	/**
@@ -74,25 +115,29 @@ final class Denied_Tab {
 		Admin::notice( self::notices() );
 
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- only picks the sort and page shown.
-		$orderby = isset( $_GET['orderby'] ) && is_string( $_GET['orderby'] ) && isset( self::SORTS[ $_GET['orderby'] ] ) ? sanitize_key( $_GET['orderby'] ) : array_key_first( self::SORTS );
-		$order   = isset( $_GET['order'] ) && in_array( $_GET['order'], array( 'asc', 'desc' ), true ) ? sanitize_key( $_GET['order'] ) : self::SORTS[ $orderby ];
-		$paged   = isset( $_GET['paged'] ) ? absint( $_GET['paged'] ) : 1;
+		$orderby    = isset( $_GET['orderby'] ) && is_string( $_GET['orderby'] ) && isset( self::SORTS[ $_GET['orderby'] ] ) ? sanitize_key( $_GET['orderby'] ) : array_key_first( self::SORTS );
+		$order      = isset( $_GET['order'] ) && in_array( $_GET['order'], array( 'asc', 'desc' ), true ) ? sanitize_key( $_GET['order'] ) : self::SORTS[ $orderby ];
+		$paged      = isset( $_GET['paged'] ) ? absint( $_GET['paged'] ) : 1;
+		self::$view = isset( $_GET['view'] ) && 'ignored' === $_GET['view'] ? 'ignored' : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 
-		$all     = Denied_Log::entries();
-		$entries = array_filter(
+		rest_get_server()->get_routes(); // Fills in the route options the rules check and "View in Rules" links read.
+		$stored = Denied_Log::entries();
+		// Entries the rules allow now are left out silently: whatever blocked them is fixed.
+		$all     = Denied_Log::still_blocked( Settings::load() );
+		$ignored = array_filter(
 			$all,
 			function ( $entry ) {
-				return empty( $entry['ignored'] );
+				return ! empty( $entry['ignored'] );
 			}
 		);
+		$entries = 'ignored' === self::$view ? $ignored : array_diff_key( $all, $ignored );
 		$signed  = self::sorted( array_filter( $entries, array( self::class, 'is_signed_in' ) ), $orderby, $order );
 		$visits  = self::sorted( array_diff_key( $entries, $signed ), $orderby, $order );
 		$pages   = max( 1, (int) ceil( count( $visits ) / self::PER_PAGE ) );
 		$paged   = min( $pages, max( 1, $paged ) );
 		$sort    = array( $orderby, $order );
 		$level   = Denied_Log::level();
-		rest_get_server()->get_routes(); // Fills in the route options the "View in Rules" links read.
 		?>
 		<div class="dra-box dra-intro">
 			<div>
@@ -101,18 +146,22 @@ final class Denied_Tab {
 					<?php
 					/* translators: %d: how many entries the log keeps */
 					echo esc_html( sprintf( __( 'The log keeps up to %d entries, one for each endpoint and who it blocked.', 'disable-json-api' ), Denied_Log::CAP ) );
-					if ( 'normal' === $level ) {
-						echo ' ' . esc_html__( 'Repeat blocks are counted at most once a minute per entry.', 'disable-json-api' );
+					$levels = array(
+						'normal'   => __( 'Repeat blocks are counted at most once a minute per entry.', 'disable-json-api' ),
+						'vigilant' => __( 'Every blocked request is counted.', 'disable-json-api' ),
+					);
+					if ( isset( $levels[ $level ] ) ) {
+						echo ' ' . esc_html( $levels[ $level ] ) . ' <a href="' . esc_url( Admin::url( 'settings' ) ) . '">' . esc_html__( 'Change', 'disable-json-api' ) . '</a>';
 					}
 					?>
 				</p>
 			</div>
-			<?php if ( $all ) : ?>
+			<?php if ( $stored ) : ?>
 				<?php
 				$confirm = __( 'Clear the denied log?', 'disable-json-api' ) . "\n\n" . sprintf(
 					/* translators: %d: number of log entries */
-					_n( 'This permanently deletes %d entry. Your rules don\'t change.', 'This permanently deletes all %d entries. Your rules don\'t change.', count( $all ), 'disable-json-api' ),
-					count( $all )
+					_n( 'This permanently deletes %d entry. Your rules don\'t change.', 'This permanently deletes all %d entries. Your rules don\'t change.', count( $stored ), 'disable-json-api' ),
+					count( $stored )
 				);
 				?>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-dra-confirm="<?php echo esc_attr( $confirm ); ?>">
@@ -136,15 +185,29 @@ final class Denied_Tab {
 				)
 			);
 		}
+		$views = array(
+			''        => array( __( 'All', 'disable-json-api' ), count( $all ) - count( $ignored ) ),
+			'ignored' => array( __( 'Ignored', 'disable-json-api' ), count( $ignored ) ),
+		);
 		?>
+		<ul class="subsubsub dra-views">
+			<?php foreach ( $views as $view => $label ) : ?>
+				<li>
+					<a href="<?php echo esc_url( add_query_arg( '' === $view ? array() : array( 'view' => $view ), Admin::url( 'denied' ) ) ); ?>"<?php echo self::$view === $view ? ' class="current" aria-current="page"' : ''; ?>><?php echo esc_html( $label[0] ); ?> <span class="count">(<?php echo esc_html( number_format_i18n( $label[1] ) ); ?>)</span></a><?php echo 'ignored' === $view ? '' : ' |'; ?>
+				</li>
+			<?php endforeach; ?>
+		</ul>
+		<?php if ( 'ignored' === self::$view ) : ?>
+			<p class="dra-desc dra-views-desc"><?php esc_html_e( 'Ignored entries stay blocked and keep counting. They\'re only kept out of the main list.', 'disable-json-api' ); ?></p>
+		<?php endif; ?>
 		<h2><?php esc_html_e( 'Signed-in users', 'disable-json-api' ); ?></h2>
 		<p class="dra-desc"><?php esc_html_e( 'A blocked signed-in user may mean a feature on your site isn\'t working for them. All of them are listed here.', 'disable-json-api' ); ?></p>
-		<?php self::render_table( $signed, true, $sort, __( 'No signed-in users have been blocked.', 'disable-json-api' ) ); ?>
+		<?php self::render_table( $signed, true, $sort, '' === self::$view ? __( 'No signed-in users have been blocked.', 'disable-json-api' ) : __( 'No ignored entries for signed-in users.', 'disable-json-api' ) ); ?>
 
 		<h2><?php esc_html_e( 'Logged-out visitors', 'disable-json-api' ); ?></h2>
 		<p class="dra-desc"><?php esc_html_e( 'Often bots probing your site. Allow only what your site needs.', 'disable-json-api' ); ?></p>
 		<?php
-		self::render_table( array_slice( $visits, ( $paged - 1 ) * self::PER_PAGE, self::PER_PAGE ), false, $sort, __( 'No logged-out visitors have been blocked.', 'disable-json-api' ) );
+		self::render_table( array_slice( $visits, ( $paged - 1 ) * self::PER_PAGE, self::PER_PAGE ), false, $sort, '' === self::$view ? __( 'No logged-out visitors have been blocked.', 'disable-json-api' ) : __( 'No ignored entries for logged-out visitors.', 'disable-json-api' ) );
 		self::render_pager( count( $visits ), $paged, $pages, $sort );
 	}
 
@@ -213,9 +276,9 @@ final class Denied_Tab {
 				<?php if ( ! $entries ) : ?>
 					<tr><td colspan="<?php echo $who ? 5 : 4; ?>"><?php echo esc_html( $none ); ?></td></tr>
 				<?php endif; ?>
-				<?php foreach ( $entries as $entry ) : ?>
+				<?php foreach ( $entries as $key => $entry ) : ?>
 					<tr>
-						<td><?php self::render_endpoint( $entry ); ?></td>
+						<td><?php self::render_endpoint( (string) $key, $entry, $names ); ?></td>
 						<?php if ( $who ) : ?>
 							<td><?php echo esc_html( self::who( $entry, $names ) ); ?></td>
 						<?php endif; ?>
@@ -241,12 +304,11 @@ final class Denied_Tab {
 	private static function render_heading( $column, $label, array $sort ) {
 		$current = $sort[0] === $column;
 		$next    = $current ? ( 'asc' === $sort[1] ? 'desc' : 'asc' ) : self::SORTS[ $column ];
-		$url     = add_query_arg(
+		$url     = self::url(
 			array(
 				'orderby' => $column,
 				'order'   => $next,
-			),
-			Admin::url( 'denied' )
+			)
 		);
 		// Core's classes: "sorted <order>" for the current column, otherwise "sortable" plus the order a click won't give.
 		$class = $current ? 'sorted ' . $sort[1] : 'sortable ' . ( 'asc' === $next ? 'desc' : 'asc' );
@@ -262,14 +324,17 @@ final class Denied_Tab {
 	}
 
 	/**
-	 * Prints an entry's endpoint, where it was blocked inside another request, and its link to the Rules tab.
+	 * Prints an entry's endpoint, where it was blocked inside another request, and its actions.
 	 *
-	 * @param array $entry Log entry.
+	 * @param string $key   Entry key.
+	 * @param array  $entry Log entry.
+	 * @param array  $names Role slug => name.
 	 */
-	private static function render_endpoint( array $entry ) {
-		$route = isset( $entry['route'] ) && is_string( $entry['route'] ) ? $entry['route'] : null;
+	private static function render_endpoint( $key, array $entry, array $names ) {
+		$route    = isset( $entry['route'] ) && is_string( $entry['route'] ) ? $entry['route'] : null;
+		$endpoint = null === $route ? __( 'Paths that match no endpoint', 'disable-json-api' ) : Route_Names::route_name( $route );
 		if ( null === $route ) {
-			echo '<span class="dra-noroute">' . esc_html__( 'Paths that match no endpoint', 'disable-json-api' ) . '</span>';
+			echo '<span class="dra-noroute">' . esc_html( $endpoint ) . '</span>';
 		} else {
 			echo '<span class="dra-path">' . Route_Names::route_name( $route, true ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in Route_Names::route_name().
 		}
@@ -281,21 +346,45 @@ final class Denied_Tab {
 			echo '</p>';
 		}
 
+		$ignored = ! empty( $entry['ignored'] );
+		$confirm = '';
+		if ( ! $ignored ) {
+			$who     = self::is_signed_in( $entry ) ? self::who( $entry, $names ) : __( 'logged-out visitors', 'disable-json-api' );
+			$confirm = sprintf(
+				/* translators: 1: endpoint, e.g. /wp/v2/comments, 2: who it was blocked for, e.g. "logged-out visitors" or "Customer" */
+				__( 'Ignore %1$s for %2$s?', 'disable-json-api' ),
+				$endpoint,
+				$who
+			) . "\n\n" . __( 'It stays blocked. Ignoring only cleans up this list: it moves to Ignored, and later blocks are still counted there. You can bring it back from Ignored at any time.', 'disable-json-api' );
+		}
+		$actions   = array();
+		$actions[] = sprintf(
+			// The nonce by hand: wp_nonce_field() would repeat its id on every row.
+			'<form method="post" action="%1$s" class="dra-inline"%2$s><input type="hidden" name="action" value="%3$s"><input type="hidden" name="entry" value="%4$s"><input type="hidden" name="ignore" value="%5$s"><input type="hidden" name="_wpnonce" value="%6$s"><button type="submit" class="button-link">%7$s</button></form>',
+			esc_url( admin_url( 'admin-post.php' ) ),
+			$ignored ? '' : ' data-dra-confirm="' . esc_attr( $confirm ) . '"',
+			esc_attr( self::IGNORE ),
+			esc_attr( $key ),
+			$ignored ? '0' : '1',
+			esc_attr( wp_create_nonce( self::IGNORE ) ),
+			$ignored ? esc_html__( 'Stop ignoring', 'disable-json-api' ) : esc_html__( 'Ignore', 'disable-json-api' )
+		);
+
 		// Only for an endpoint the site still has: the Rules tab can't show one that's gone.
 		$options = null === $route ? null : rest_get_server()->get_route_options( $route );
-		if ( ! is_array( $options ) ) {
-			return;
+		if ( is_array( $options ) ) {
+			$reasons   = is_array( $entry['reasons'] ?? null ) ? $entry['reasons'] : array();
+			$url       = add_query_arg(
+				array(
+					'role'     => rawurlencode( (string) ( array_key_first( $reasons ) ?? Rules_Tab::VISITORS ) ),
+					'group'    => rawurlencode( empty( $options['namespace'] ) ? Route_Names::NO_GROUP : (string) $options['namespace'] ),
+					'endpoint' => rawurlencode( $route ),
+				),
+				Admin::url( 'rules' )
+			) . '#' . Rules_Tab::TARGET;
+			$actions[] = '<a href="' . esc_url( $url ) . '">' . esc_html__( 'View in Rules', 'disable-json-api' ) . '</a>';
 		}
-		$reasons = is_array( $entry['reasons'] ?? null ) ? $entry['reasons'] : array();
-		$url     = add_query_arg(
-			array(
-				'role'     => rawurlencode( (string) ( array_key_first( $reasons ) ?? Rules_Tab::VISITORS ) ),
-				'group'    => rawurlencode( empty( $options['namespace'] ) ? Route_Names::NO_GROUP : (string) $options['namespace'] ),
-				'endpoint' => rawurlencode( $route ),
-			),
-			Admin::url( 'rules' )
-		) . '#' . Rules_Tab::TARGET;
-		echo '<div class="row-actions visible"><a href="' . esc_url( $url ) . '">' . esc_html__( 'View in Rules', 'disable-json-api' ) . '</a></div>';
+		echo '<div class="row-actions visible">' . implode( ' | ', $actions ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- each action is escaped above.
 	}
 
 	/**
@@ -363,13 +452,12 @@ final class Denied_Tab {
 			return;
 		}
 		$url = function ( $page ) use ( $sort ) {
-			return add_query_arg(
+			return self::url(
 				array(
 					'orderby' => $sort[0],
 					'order'   => $sort[1],
 					'paged'   => $page,
-				),
-				Admin::url( 'denied' )
+				)
 			);
 		};
 		?>

@@ -136,6 +136,24 @@ class Test_Denied_Log extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An ignored entry stays ignored and keeps counting; an unknown key changes nothing.
+	 */
+	public function test_ignored_keeps_counting() {
+		$this->level( 'vigilant' );
+		$this->get( '/wp/v2/users' );
+		$this->assertTrue( Denied_Log::set_ignored( '~logged-out /wp/v2/users', true ) );
+		$this->get( '/wp/v2/users' );
+		$this->assertTrue( $this->log()['~logged-out /wp/v2/users']['ignored'] );
+		$this->assertSame( 2, $this->log()['~logged-out /wp/v2/users']['count'] );
+
+		$this->assertTrue( Denied_Log::set_ignored( '~logged-out /wp/v2/users', false ) );
+		$this->assertFalse( $this->log()['~logged-out /wp/v2/users']['ignored'] );
+
+		$this->assertFalse( Denied_Log::set_ignored( 'made-up', true ) );
+		$this->assertArrayNotHasKey( 'made-up', $this->log() );
+	}
+
+	/**
 	 * An unknown level is Normal.
 	 */
 	public function test_unknown_level_is_normal() {
