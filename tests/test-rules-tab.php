@@ -178,6 +178,7 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 			$html = $this->render();
 			$this->assertStringContainsString( 'Choose which role to edit…', $html );
 			$this->assertStringNotContainsString( 'Default behavior', $html );
+			$this->assertStringNotContainsString( 'dra-role-h', $html, 'No role heading until someone is chosen.' );
 			$this->assertStringNotContainsString( 'dra-rules', $html, 'No save form until someone is chosen.' );
 		}
 	}
@@ -192,6 +193,7 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 
 		$_GET['role'] = 'editor';
 		$html         = $this->render();
+		$this->assertStringContainsString( '<h2 id="dra-role-h">Editor</h2>', $html, 'A heading from the server names the loaded role.' );
 		$this->assertMatchesRegularExpression( '/<option value="editor"\s+selected=\'selected\'>Editor</', $html, 'A configured role has no suffix.' );
 		$this->assertStringContainsString( '>Subscriber (full access, not managed)<', $html );
 		$this->assertStringContainsString( '>Administrator (always full access)<', $html );
@@ -217,6 +219,7 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 
 		$_GET['role'] = 'administrator';
 		$html         = $this->render();
+		$this->assertStringContainsString( '<h2 id="dra-role-h">Administrator</h2>', $html );
 		$this->assertStringContainsString( 'Always full access', $html );
 		$this->assertMatchesRegularExpression( '/can manage your <span class="dra-w"><button type="button" class="dra-chip" aria-expanded="false" aria-describedby="(dra-chip-\d+)">site&#039;s settings<\/button><code class="dra-pop" role="tooltip" id="\1">current_user_can\( &#039;manage_options&#039; \)<\/code><\/span>, so they&#039;re never blocked\./', $html, 'The capability sits behind the chip.' );
 		$this->assertStringNotContainsString( 'name="default"', $html );

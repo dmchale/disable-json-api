@@ -204,6 +204,24 @@
 	padding: 12px;
 }
 
+/* WordPress's .button display beats the hidden attribute; admin.js hides Switch when it can switch on pick. */
+.dra-switch-button[hidden] {
+	display: none;
+}
+
+/* The loaded role's own box: its heading confirms who the page is showing. */
+.dra-role {
+	margin: 0 0 16px;
+}
+
+.dra-role .dra-box-h h2 {
+	font-size: 1.3em;
+}
+
+.dra-role .dra-top {
+	margin: 0;
+}
+
 .dra-lbl,
 .dra-line-30 {
 	margin: 0;

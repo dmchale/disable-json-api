@@ -160,28 +160,30 @@ final class Rules_Tab {
 			<input type="hidden" name="page" value="<?php echo esc_attr( Admin::SLUG ); ?>">
 			<input type="hidden" name="tab" value="rules">
 		</form>
+		<div class="dra-box dra-top">
+			<?php self::render_chooser( $options, $role ); ?>
+		</div>
 		<?php
 		if ( '' === $role ) {
-			echo '<div class="dra-box dra-top">';
-			self::render_chooser( $options, $role );
-			echo '</div>';
 			return;
 		}
 
 		$who = $visitors ? __( 'Logged-out visitors', 'disable-json-api' ) : $names[ $role ];
 		if ( in_array( $role, $locked, true ) ) {
 			?>
-			<div class="dra-box dra-top">
-				<?php self::render_chooser( $options, $role ); ?>
-				<span class="dra-lbl"><?php esc_html_e( 'Default behavior:', 'disable-json-api' ); ?></span>
-				<div>
-					<p class="dra-line-30"><?php esc_html_e( 'Always full access', 'disable-json-api' ); ?></p>
-					<p class="dra-desc">
-						<?php echo Admin::locked_reason(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in Admin. ?>
-						<?php esc_html_e( 'It has no rules to manage.', 'disable-json-api' ); ?>
-					</p>
+			<section class="dra-box dra-role" aria-labelledby="dra-role-h">
+				<?php self::render_heading( $who ); ?>
+				<div class="dra-top">
+					<span class="dra-lbl"><?php esc_html_e( 'Default behavior:', 'disable-json-api' ); ?></span>
+					<div>
+						<p class="dra-line-30"><?php esc_html_e( 'Always full access', 'disable-json-api' ); ?></p>
+						<p class="dra-desc">
+							<?php echo Admin::locked_reason(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in Admin. ?>
+							<?php esc_html_e( 'It has no rules to manage.', 'disable-json-api' ); ?>
+						</p>
+					</div>
 				</div>
-			</div>
+			</section>
 			<?php
 			return;
 		}
@@ -210,20 +212,22 @@ final class Rules_Tab {
 			<input type="hidden" name="role" value="<?php echo esc_attr( $role ); ?>">
 			<?php wp_nonce_field( self::SAVE ); ?>
 
-			<div class="dra-box dra-top">
-				<?php self::render_chooser( $options, $role ); ?>
-				<span class="dra-lbl" aria-hidden="true"><?php esc_html_e( 'Default behavior:', 'disable-json-api' ); ?></span>
-				<?php // data-dra-change names this setting in the save bar's list of pending changes (admin.js). ?>
-				<fieldset class="dra-defrow" data-dra-change="<?php esc_attr_e( 'Default behavior', 'disable-json-api' ); ?>" data-dra-none="<?php esc_attr_e( 'Full access, not managed', 'disable-json-api' ); ?>">
-					<legend class="screen-reader-text"><?php esc_html_e( 'Default behavior', 'disable-json-api' ); ?></legend>
-					<?php foreach ( self::modes() as $key => $label ) : ?>
-						<input type="radio" id="dra-d-<?php echo esc_attr( $key ); ?>" name="default" value="<?php echo esc_attr( $key ); ?>" required <?php checked( $key, $mode ); ?>><label for="dra-d-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label>
-					<?php endforeach; ?>
-					<?php foreach ( $explain as $key => $text ) : ?>
-						<p class="dra-dd dra-dd-<?php echo esc_attr( $key ); ?>"><?php echo $text; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?></p>
-					<?php endforeach; ?>
-				</fieldset>
-			</div>
+			<section class="dra-box dra-role" aria-labelledby="dra-role-h">
+				<?php self::render_heading( $who ); ?>
+				<div class="dra-top">
+					<span class="dra-lbl" aria-hidden="true"><?php esc_html_e( 'Default behavior:', 'disable-json-api' ); ?></span>
+					<?php // data-dra-change names this setting in the save bar's list of pending changes (admin.js). ?>
+					<fieldset class="dra-defrow" data-dra-change="<?php esc_attr_e( 'Default behavior', 'disable-json-api' ); ?>" data-dra-none="<?php esc_attr_e( 'Full access, not managed', 'disable-json-api' ); ?>">
+						<legend class="screen-reader-text"><?php esc_html_e( 'Default behavior', 'disable-json-api' ); ?></legend>
+						<?php foreach ( self::modes() as $key => $label ) : ?>
+							<input type="radio" id="dra-d-<?php echo esc_attr( $key ); ?>" name="default" value="<?php echo esc_attr( $key ); ?>" required <?php checked( $key, $mode ); ?>><label for="dra-d-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label>
+						<?php endforeach; ?>
+						<?php foreach ( $explain as $key => $text ) : ?>
+							<p class="dra-dd dra-dd-<?php echo esc_attr( $key ); ?>"><?php echo $text; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?></p>
+						<?php endforeach; ?>
+					</fieldset>
+				</div>
+			</section>
 
 			<div class="dra-box dra-allowall" role="region" aria-label="<?php esc_attr_e( 'Allow everything', 'disable-json-api' ); ?>">
 				<h2>
@@ -254,6 +258,18 @@ final class Rules_Tab {
 				</div>
 			</div>
 		</form>
+		<?php
+	}
+
+	/**
+	 * Prints the heading naming who the page shows. It comes from the server, so it confirms which
+	 * role is loaded; the dropdown only shows what was picked.
+	 *
+	 * @param string $who Role name, or "Logged-out visitors".
+	 */
+	private static function render_heading( $who ) {
+		?>
+		<div class="dra-box-h"><h2 id="dra-role-h"><?php echo esc_html( $who ); ?></h2></div>
 		<?php
 	}
 
