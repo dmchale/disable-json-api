@@ -40,6 +40,7 @@
 		} );
 	}
 
+
 	// Rules tab: the save bar shows only while something has changed, and lists the changes.
 	var form = document.querySelector( '.dra-rules' );
 	if ( ! form ) {
@@ -49,6 +50,7 @@
 	var bar = form.querySelector( '.dra-savebar' );
 	var list = bar.querySelector( '.dra-pending' );
 	var toggle = bar.querySelector( '.dra-toggle' );
+	var ready = false;
 	var shown = 6; // Then "and N more changes" (Rules tab details).
 
 	function labelText( input ) {
@@ -73,8 +75,110 @@
 		return found;
 	}
 
+	// The choice picked in a rule's radio group, or null for "Default".
+	function picked( set ) {
+		var radio = set && set.querySelector( 'input:checked' );
+		return radio && 'default' !== radio.value ? radio.value : null;
+	}
+
+	// Writes one rule's status (the markup Rules_Tab::status() prints) and marks it if changed.
+	function paint( set, value, why, changedSets ) {
+		var changed = changedSets.indexOf( set ) !== -1;
+		var row = set.closest( '.dra-ep' );
+		form.querySelectorAll( '[data-dra-eff="' + set.id + '"]' ).forEach( function ( eff ) {
+			var note = document.createElement( 'span' );
+			eff.className = 'dra-eff ' + ( 'allow' === value ? 'is-allow' : 'is-block' );
+			note.textContent = '· ' + why;
+			eff.replaceChildren( 'allow' === value ? i18n.__( 'Allowed', 'disable-json-api' ) : i18n.__( 'Blocked', 'disable-json-api' ), ' ', note );
+			if ( changed ) {
+				var badge = document.createElement( 'span' );
+				badge.className = 'dra-unsaved';
+				badge.textContent = i18n.__( 'Unsaved', 'disable-json-api' );
+				eff.append( badge );
+			}
+		} );
+		if ( row ) {
+			row.classList.toggle( 'is-changed', changed );
+		}
+	}
+
+	// Most specific wins, as in Rule_Evaluator: endpoint, then family, then group, then the saved default.
+	// shortcut: ignores deeper stored prefixes the page doesn't show (none can be made here); the server's statuses do count them.
+	function refresh( found ) {
+		var panes = form.querySelector( '.dra-panes' );
+		if ( ! panes ) {
+			return;
+		}
+		var sets = found.map( function ( change ) {
+			return change.set;
+		} );
+		var rule = i18n.__( 'rule', 'disable-json-api' );
+		/* translators: %s: family or group name */
+		var from = i18n.__( 'from %s', 'disable-json-api' );
+		panes.querySelectorAll( '.dra-detail' ).forEach( function ( section ) {
+			var base = [ panes.getAttribute( 'data-dra-default' ), i18n.__( 'default', 'disable-json-api' ) ];
+			var group = section.querySelector( 'fieldset[data-dra-level="group"]' );
+			var families = {};
+			if ( group ) {
+				var value = picked( group );
+				paint( group, value || base[ 0 ], value ? rule : base[ 1 ], sets );
+				base = value ? [ value, i18n.sprintf( from, section.getAttribute( 'data-dra-group' ) ) ] : base;
+			}
+			section.querySelectorAll( 'fieldset[data-dra-level="family"]' ).forEach( function ( set ) {
+				var own = picked( set );
+				paint( set, own || base[ 0 ], own ? rule : base[ 1 ], sets );
+				families[ set.id ] = own ? [ own, i18n.sprintf( from, set.getAttribute( 'data-dra-name' ) ) ] : base;
+			} );
+			section.querySelectorAll( 'fieldset[data-dra-level="route"]' ).forEach( function ( set ) {
+				var own = picked( set );
+				var inherited = families[ set.getAttribute( 'data-dra-in' ) ] || base;
+				paint( set, own || inherited[ 0 ], own ? rule : inherited[ 1 ], sets );
+			} );
+		} );
+	}
+
+	// Group list: every group is already on the page, so switching just shows another one.
+	var groupField = form.querySelector( 'input[name="group"]' );
+	form.querySelectorAll( '.dra-groups a[data-dra-show]' ).forEach( function ( link ) {
+		link.addEventListener( 'click', function ( event ) {
+			event.preventDefault();
+			form.querySelectorAll( '.dra-detail' ).forEach( function ( section ) {
+				section.hidden = section.id !== link.getAttribute( 'data-dra-show' );
+			} );
+			form.querySelectorAll( '.dra-groups a' ).forEach( function ( other ) {
+				other.removeAttribute( 'aria-current' );
+			} );
+			link.setAttribute( 'aria-current', 'page' );
+			groupField.value = link.getAttribute( 'data-dra-slug' );
+			window.history.replaceState( null, '', link.href );
+		} );
+	} );
+
+	// Send only the rules that changed: unchanged ones are left out (disabled fields aren't posted), and a
+	// rule that isn't posted stays as stored. Keeps a save far below max_input_vars.
+	form.addEventListener( 'submit', function () {
+		var sets = changes().map( function ( change ) {
+			return change.set;
+		} );
+		form.querySelectorAll( 'fieldset.dra-seg' ).forEach( function ( set ) {
+			set.disabled = sets.indexOf( set ) === -1;
+		} );
+	} );
+	// The server disables hidden groups' rules for saving without JavaScript; here every group can be edited.
+	// Also runs when Back restores the page as it was at submit time.
+	function enableAll() {
+		form.querySelectorAll( 'fieldset.dra-seg' ).forEach( function ( set ) {
+			set.disabled = false;
+		} );
+	}
+	enableAll();
+	window.addEventListener( 'pageshow', enableAll );
+
 	function update() {
 		var found = changes();
+		if ( ready ) {
+			refresh( found );
+		}
 		bar.classList.toggle( 'is-dirty', found.length > 0 );
 		toggle.textContent = i18n.sprintf(
 			/* translators: 1: number of changes, 2: role name, or "Logged-out visitors" */
@@ -133,4 +237,5 @@
 	} );
 	toggle.hidden = false;
 	update();
+	ready = true; // From now on statuses follow the choices; until then the server's (more exact) ones stay.
 }() );

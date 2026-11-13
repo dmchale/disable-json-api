@@ -296,6 +296,249 @@
 	display: block;
 }
 
+/* A changed default hides the rule tools: they were drawn for the saved one. */
+.dra-flip {
+	display: none;
+	margin: 0 0 16px;
+	padding: 12px;
+}
+
+.dra-rules:has(#dra-d-deny:checked:not([checked])) .dra-flip,
+.dra-rules:has(#dra-d-allow:checked:not([checked])) .dra-flip {
+	display: block;
+}
+
+.dra-rules:has(.dra-defrow input:checked:not([checked])) .dra-panes,
+.dra-rules:has(#dra-d-all:checked) .dra-panes {
+	display: none;
+}
+
+/* Group list beside the picked group's rules. */
+.dra-panes {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px;
+	align-items: flex-start;
+	max-width: 1180px;
+}
+
+.dra-panes .dra-box {
+	margin: 0;
+}
+
+.dra-groups {
+	flex: 1 1 240px;
+	max-width: 280px;
+}
+
+.dra-groups ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.dra-groups li {
+	margin: 0;
+}
+
+.dra-groups a {
+	display: block;
+	padding: 9px 12px;
+	color: #3c434a;
+	text-decoration: none;
+	border-bottom: 1px solid #f0f0f1;
+}
+
+.dra-groups li:last-child a {
+	border-bottom: 0;
+}
+
+.dra-groups a[aria-current] {
+	background: #f0f6fc;
+	box-shadow: inset 3px 0 0 #2271b1;
+}
+
+.dra-gname {
+	display: flex;
+	justify-content: space-between;
+	gap: 8px;
+	font-weight: 600;
+	color: #1d2327;
+}
+
+.dra-gmeta {
+	display: block;
+	font-size: 12px;
+	color: #646970;
+}
+
+.dra-detail {
+	flex: 999 1 560px;
+	min-width: 0;
+}
+
+.dra-dhead {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 24px;
+	align-items: center;
+	justify-content: space-between;
+	padding: 12px;
+	border-bottom: 1px solid #c3c4c7;
+}
+
+.dra-dhead h2 {
+	margin: 0;
+	font-size: 14px;
+}
+
+.dra-dhead .dra-hold {
+	flex-basis: 100%;
+	margin: 0;
+}
+
+/* Allowed or blocked, and why. Green/red, with the word carrying it too. */
+.dra-eff {
+	font-size: 12px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.dra-eff.is-allow {
+	color: #007017;
+}
+
+.dra-eff.is-block {
+	color: #b32d2e;
+}
+
+.dra-eff span {
+	font-weight: 400;
+	color: #646970;
+}
+
+.dra-unsaved {
+	margin-inline-start: 6px;
+	padding: 0 5px;
+	font-size: 11px;
+	color: #996800;
+	border: 1px solid #996800;
+	border-radius: 2px;
+}
+
+.dra-fam {
+	border-bottom: 1px solid #dcdcde;
+}
+
+.dra-fam summary {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	padding: 9px 12px;
+	list-style: none;
+	cursor: pointer;
+}
+
+.dra-fam summary::-webkit-details-marker {
+	display: none;
+}
+
+.dra-fam summary::before {
+	content: "";
+	flex: none;
+	border-top: 4px solid transparent;
+	border-bottom: 4px solid transparent;
+	border-inline-start: 5px solid #50575e;
+}
+
+.dra-fam[open] > summary::before {
+	transform: rotate(90deg);
+}
+
+.dra-famname {
+	font-weight: 600;
+	color: #1d2327;
+}
+
+.dra-fam summary .dra-eff {
+	margin-inline-start: auto;
+}
+
+.dra-ep {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(150px, 200px);
+	gap: 12px;
+	align-items: center;
+	padding: 5px 12px;
+	border-top: 1px solid #f0f0f1;
+}
+
+.dra-fam .dra-ep {
+	padding-inline-start: 32px;
+}
+
+.dra-famrule {
+	background: #f6f7f7;
+}
+
+.dra-ep.is-changed {
+	background: #fcf9e8;
+}
+
+.dra-path {
+	min-width: 0;
+	font-family: Consolas, Monaco, monospace;
+	font-size: 12.5px;
+	color: #1d2327;
+	overflow-wrap: anywhere;
+}
+
+/* Segmented choice: real radios, visually hidden, with their labels as the buttons. */
+.dra-seg {
+	position: relative;
+	display: inline-flex;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	background: #fff;
+	border: 1px solid #8c8f94;
+	border-radius: 3px;
+}
+
+.dra-seg input[type="radio"] {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	opacity: 0;
+}
+
+.dra-seg label {
+	padding: 2px 9px;
+	font-size: 12px;
+	line-height: 1.5;
+	white-space: nowrap;
+	color: #2c3338;
+	border-inline-start: 1px solid #c3c4c7;
+	cursor: pointer;
+}
+
+.dra-seg input:first-of-type + label {
+	border-inline-start: 0;
+}
+
+.dra-seg input:checked + label {
+	color: #fff;
+	background: #2271b1;
+}
+
+.dra-seg input:focus-visible + label {
+	outline: 2px solid #2271b1;
+	outline-offset: -2px;
+	box-shadow: inset 0 0 0 3px #fff;
+}
+
 /* The bar is the only Save on the tab, so it hides only when there's nothing to save. Core's body.js
    class is set before first paint, unlike anything admin.js (footer) does, so there's no flash. */
 .js .dra-rules .dra-savebar:not(.is-dirty) {
@@ -404,6 +647,17 @@
 	.dra-savebar,
 	.auto-fold .dra-savebar {
 		inset-inline-start: 0;
+	}
+}
+
+@media screen and (max-width: 782px) {
+	.dra-groups {
+		max-width: none;
+	}
+
+	.dra-ep {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 4px;
 	}
 }
 

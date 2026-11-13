@@ -14,9 +14,27 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * One role at a time, picked from a dropdown, with its default always on top
  * ("Admin screen: structure", Rules tab details). The page is one
- * form, saved from the bar at the bottom. Group and endpoint rules come later.
+ * form, saved from the bar at the bottom. Below the default, one group (namespace) of rules per
+ * page load, so the form stays small on big sites.
  */
 final class Rules_Tab {
+
+	/**
+	 * The `group` value for routes with no namespace: core trims slashes off namespaces, so none is `/`.
+	 */
+	const NO_GROUP = '/';
+
+	/**
+	 * Choices in a rule's radio group; anything else posted is ignored.
+	 */
+	const CHOICES = array( 'default', 'allow', 'block' );
+
+	/**
+	 * Whether the group being printed is one of the hidden ones; render_seg() disables its rules then.
+	 *
+	 * @var bool
+	 */
+	private static $hidden_group = false;
 
 	/**
 	 * Form action (and nonce action) for "Save changes".
@@ -111,6 +129,24 @@ final class Rules_Tab {
 
 		$rules = $visitors ? ( $settings['logged_out'] ?? null ) : ( $settings['roles'][ $role ] ?? null );
 		$rules = is_array( $rules ) ? $rules : array();
+		$args  = array( 'role' => $role );
+
+		// The form's last field. PHP drops fields past max_input_vars, so without it the post was cut short
+		// (only likely without JavaScript, which posts every rule rather than just the changes).
+		if ( ! isset( $_POST['dra_complete'] ) ) {
+			wp_die( esc_html__( 'Not all of your changes reached the server, so nothing was saved. Your host limits how many form fields a page can send (max_input_vars). Try again with JavaScript turned on, which sends only what changed.', 'disable-json-api' ), 400 );
+		}
+		// Only rules the page could show are read, so nothing else is ever written (6.3); rules for endpoints
+		// that are gone (inactive ones) stay as stored.
+		$groups = self::groups();
+		foreach ( $groups as $slug => $routes ) {
+			$rules = self::apply_group( $rules, (string) $slug, $routes );
+		}
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only used to look up a known group.
+		$group = isset( $_POST['group'] ) && is_string( $_POST['group'] ) ? wp_unslash( $_POST['group'] ) : '';
+		if ( isset( $groups[ $group ] ) ) {
+			$args['group'] = rawurlencode( $group );
+		}
 
 		$rules['default'] = 'deny' !== $mode;
 		unset( $rules['all'] );
@@ -125,7 +161,204 @@ final class Rules_Tab {
 		}
 		// shortcut: no History entry yet; record one here when revisions land (6.6).
 		update_option( Settings::OPTION, $settings, true );
-		Admin::redirect( 'rules-saved', 'rules', array( 'role' => $role ) );
+		Admin::redirect( 'rules-saved', 'rules', $args );
+	}
+
+	/**
+	 * Applies one group's posted rules: its current routes, its families' prefixes and its namespace.
+	 * A rule that wasn't posted (JavaScript sends only changes) stays as stored.
+	 *
+	 * @param array  $rules  One role's stored rules, before this save.
+	 * @param string $group  Namespace, or NO_GROUP.
+	 * @param array  $routes The group's current routes.
+	 * @return array
+	 */
+	private static function apply_group( array $rules, $group, array $routes ) {
+		$keys = array(
+			'routes'   => $routes,
+			'prefixes' => array_filter( array_keys( self::by_prefix( $group, $routes ) ), 'strlen' ),
+		);
+		foreach ( $keys as $level => $candidates ) {
+			$stored = is_array( $rules[ $level ] ?? null ) ? $rules[ $level ] : array();
+			foreach ( $candidates as $key ) {
+				$choice = self::posted( $level, self::field( $key ) );
+				if ( 'default' === $choice ) {
+					unset( $stored[ $key ] );
+				} elseif ( null !== $choice ) {
+					$stored[ $key ] = 'allow' === $choice;
+				}
+			}
+			$rules[ $level ] = $stored;
+			if ( ! $stored ) {
+				unset( $rules[ $level ] );
+			}
+		}
+
+		if ( self::NO_GROUP !== $group ) {
+			$choice = self::posted( 'namespaces', self::field( $group ) );
+			$stored = is_array( $rules['namespaces'] ?? null ) ? $rules['namespaces'] : array();
+			// A rule on hold (same as the saved default) shows as "Default"; leaving it there keeps it.
+			if ( 'default' === $choice && ( $stored[ $group ] ?? null ) !== ( $rules['default'] ?? null ) ) {
+				unset( $stored[ $group ] );
+			} elseif ( 'allow' === $choice || 'block' === $choice ) {
+				$stored[ $group ] = 'allow' === $choice;
+			}
+			$rules['namespaces'] = $stored;
+			if ( ! $stored ) {
+				unset( $rules['namespaces'] );
+			}
+		}
+		return $rules;
+	}
+
+	/**
+	 * One posted choice, or null if missing or not one of CHOICES.
+	 *
+	 * @param string $level Form field: 'routes', 'prefixes' or 'namespaces'.
+	 * @param string $key   field() of the rule's key.
+	 * @return string|null
+	 */
+	private static function posted( $level, $key ) {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput -- handle_save() checks the nonce; values are matched against CHOICES.
+		$value = $_POST[ 'dra_' . $level ][ $key ] ?? null;
+		// phpcs:enable
+		return is_string( $value ) && in_array( $value, self::CHOICES, true ) ? $value : null;
+	}
+
+	/**
+	 * A rule's form key: a route pattern can't go in a field name, since PHP reads `[`/`]` there (6.3).
+	 *
+	 * @param string $key Route or prefix.
+	 * @return string
+	 */
+	private static function field( $key ) {
+		return substr( md5( $key ), 0, 12 );
+	}
+
+	/**
+	 * The site's routes by group (namespace from core's record, 2c), biggest first, NO_GROUP last.
+	 *
+	 * @return array Namespace => route patterns.
+	 */
+	private static function groups() {
+		$server = rest_get_server();
+		$groups = array();
+		foreach ( array_keys( $server->get_routes() ) as $route ) {
+			$options                      = $server->get_route_options( $route );
+			$route_namespace              = is_array( $options ) && ! empty( $options['namespace'] ) ? (string) $options['namespace'] : self::NO_GROUP;
+			$groups[ $route_namespace ][] = (string) $route;
+		}
+		uksort(
+			$groups,
+			function ( $a, $b ) use ( $groups ) {
+				return array( self::NO_GROUP === (string) $a, count( $groups[ $b ] ), (string) $a ) <=> array( self::NO_GROUP === (string) $b, count( $groups[ $a ] ), (string) $b );
+			}
+		);
+		return $groups;
+	}
+
+	/**
+	 * A group's routes by family: prefix => routes, in core's order. A family is the group's namespace
+	 * plus one literal segment (prefix rules); routes without one (the namespace index, a pattern right
+	 * after the namespace, no namespace at all) are under ''.
+	 *
+	 * @param string $group  Namespace, or NO_GROUP.
+	 * @param array  $routes The group's routes.
+	 * @return array
+	 */
+	private static function by_prefix( $group, array $routes ) {
+		$families = array();
+		foreach ( $routes as $route ) {
+			$segment = '';
+			if ( self::NO_GROUP !== $group && 0 === strpos( $route, '/' . $group . '/' ) ) {
+				$segment = explode( '/', substr( $route, strlen( $group ) + 2 ) )[0];
+			}
+			$prefix                = preg_match( '/^[\w.-]+$/', $segment ) ? '/' . $group . '/' . $segment : '';
+			$families[ $prefix ][] = $route;
+		}
+		return $families;
+	}
+
+	/**
+	 * A group's display name: friendly for core's namespaces, the namespace itself otherwise.
+	 *
+	 * @param string $group Namespace, or NO_GROUP.
+	 * @return string
+	 */
+	public static function group_name( $group ) {
+		$names = array(
+			'wp/v2'              => __( 'WordPress core', 'disable-json-api' ),
+			'oembed/1.0'         => __( 'oEmbed', 'disable-json-api' ),
+			'wp-site-health/v1'  => __( 'Site Health', 'disable-json-api' ),
+			'wp-block-editor/v1' => __( 'Block editor', 'disable-json-api' ),
+			'wp-abilities/v1'    => __( 'Abilities', 'disable-json-api' ),
+			self::NO_GROUP       => __( 'Not in a group', 'disable-json-api' ),
+		);
+		return $names[ $group ] ?? $group;
+	}
+
+	/**
+	 * A family's display name from its last segment: `/wp/v2/menu-items` is "Menu items".
+	 *
+	 * @param string $prefix Prefix.
+	 * @return string
+	 */
+	private static function prefix_name( $prefix ) {
+		return ucfirst( strtr( substr( $prefix, strrpos( $prefix, '/' ) + 1 ), '-_', '  ' ) );
+	}
+
+	/**
+	 * A route split into literal text and its top-level regex groups, each group as array( name, pattern ).
+	 *
+	 * @param string $route Route pattern.
+	 * @return array
+	 */
+	public static function route_parts( $route ) {
+		$parts = array();
+		$depth = 0;
+		$from  = 0;
+		$len   = strlen( $route );
+		for ( $i = 0; $i < $len; $i++ ) {
+			if ( '\\' === $route[ $i ] ) {
+				++$i;
+			} elseif ( '(' === $route[ $i ] && 0 === $depth++ ) {
+				$parts[] = (string) substr( $route, $from, $i - $from );
+				$from    = $i;
+			} elseif ( ')' === $route[ $i ] && $depth > 0 && 0 === --$depth ) {
+				$pattern = substr( $route, $from, $i - $from + 1 );
+				$parts[] = array( preg_match( '/^\(\?P?<(\w+)>/', $pattern, $m ) ? $m[1] : '…', $pattern );
+				$from    = $i + 1;
+			}
+		}
+		$parts[] = (string) substr( $route, $from );
+		return array_values(
+			array_filter(
+				$parts,
+				function ( $part ) {
+					return '' !== $part;
+				}
+			)
+		);
+	}
+
+	/**
+	 * A route's friendly name as text, `/wp/v2/users/[id]`, or as HTML with each placeholder a chip
+	 * revealing its pattern (raw route patterns).
+	 *
+	 * @param string $route Route pattern.
+	 * @param bool   $html  Whether to return escaped HTML.
+	 * @return string
+	 */
+	private static function route_name( $route, $html = false ) {
+		$out = '';
+		foreach ( self::route_parts( $route ) as $part ) {
+			if ( is_string( $part ) ) {
+				$out .= $html ? esc_html( $part ) : $part;
+			} else {
+				$out .= $html ? Admin::chip( '[' . $part[0] . ']', $part[1] ) : '[' . $part[0] . ']';
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -247,6 +480,13 @@ final class Rules_Tab {
 				<?php endif; ?>
 			</div>
 
+			<p class="dra-box dra-flip"><?php esc_html_e( 'Save the new default first, then you can set rules for groups and endpoints.', 'disable-json-api' ); ?></p>
+			<?php
+			if ( '' !== $mode ) {
+				self::render_panes( $rules, $role );
+			}
+			?>
+
 			<?php // Without JavaScript the bar always shows; admin.js hides it until something changes and lists the changes. ?>
 			<div class="dra-savebar" role="region" aria-label="<?php esc_attr_e( 'Unsaved changes', 'disable-json-api' ); ?>" data-dra-who="<?php echo esc_attr( $who ); ?>">
 				<ul class="dra-pending" id="dra-pending" hidden></ul>
@@ -257,8 +497,375 @@ final class Rules_Tab {
 					<button type="submit" class="button button-primary"><?php esc_html_e( 'Save changes', 'disable-json-api' ); ?></button>
 				</div>
 			</div>
+			<?php // Must stay the last field: handle_save() refuses a post without it (cut short by max_input_vars). ?>
+			<input type="hidden" name="dra_complete" value="1">
 		</form>
 		<?php
+	}
+
+	/**
+	 * Prints the group list and the picked group's rules. Statuses show
+	 * the saved rules; admin.js updates them as choices change.
+	 *
+	 * @param array  $rules One role's stored rules (a default is saved).
+	 * @param string $role  Who is shown.
+	 */
+	private static function render_panes( array $rules, $role ) {
+		$groups = self::groups();
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only picks a known group to show.
+		$group = isset( $_GET['group'] ) && is_string( $_GET['group'] ) ? wp_unslash( $_GET['group'] ) : '';
+		if ( ! isset( $groups[ $group ] ) ) {
+			$group = (string) key( $groups );
+		}
+		?>
+		<div class="dra-panes" data-dra-default="<?php echo true === ( $rules['default'] ?? null ) ? 'allow' : 'block'; ?>">
+			<nav class="dra-box dra-groups" aria-label="<?php esc_attr_e( 'Endpoint groups', 'disable-json-api' ); ?>">
+				<ul>
+					<?php foreach ( $groups as $slug => $members ) : ?>
+						<?php
+						$slug  = (string) $slug;
+						$state = self::group_state( $rules, $slug );
+						$count = 0;
+						foreach ( $members as $route ) {
+							$count += isset( $rules['routes'][ $route ] ) ? 1 : 0;
+						}
+						foreach ( array_keys( is_array( $rules['prefixes'] ?? null ) ? $rules['prefixes'] : array() ) as $prefix ) {
+							$count += 0 === strpos( (string) $prefix, '/' . $slug . '/' ) ? 1 : 0;
+						}
+						$meta = array(
+							/* translators: %s: number of endpoints */
+							sprintf( _n( '%s endpoint', '%s endpoints', count( $members ), 'disable-json-api' ), number_format_i18n( count( $members ) ) ),
+						);
+						if ( self::NO_GROUP !== $slug ) {
+							array_unshift( $meta, $slug );
+						}
+						if ( $count ) {
+							/* translators: %s: number of rules for single endpoints or families inside the group */
+							$meta[] = sprintf( _n( '%s exception', '%s exceptions', $count, 'disable-json-api' ), number_format_i18n( $count ) );
+						}
+						$url = add_query_arg(
+							array(
+								'role'  => rawurlencode( $role ),
+								'group' => rawurlencode( $slug ),
+							),
+							Admin::url( 'rules' )
+						);
+						?>
+						<li><a href="<?php echo esc_url( $url ); ?>" data-dra-show="dra-group-<?php echo esc_attr( self::field( $slug ) ); ?>" data-dra-slug="<?php echo esc_attr( $slug ); ?>"<?php echo $group === $slug ? ' aria-current="page"' : ''; ?>>
+							<span class="dra-gname"><?php echo esc_html( self::group_name( $slug ) ); ?> <?php echo self::status( $state[0], '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in status(). ?></span>
+							<span class="dra-gmeta"><?php echo esc_html( implode( ' · ', $meta ) ); ?></span>
+						</a></li>
+					<?php endforeach; ?>
+				</ul>
+			</nav>
+
+			<?php // Which group to show again after saving; admin.js keeps it current. ?>
+			<input type="hidden" name="group" value="<?php echo esc_attr( $group ); ?>">
+			<?php
+			// Every group is on the page, so switching loses nothing; the others are hidden until picked. Their
+			// rules are disabled too, so a save without JavaScript sends one group, not every route on the site
+			// (max_input_vars); admin.js enables them all and sends only what changed.
+			foreach ( $groups as $slug => $routes ) {
+				self::$hidden_group = $group !== (string) $slug;
+				self::render_group( $rules, (string) $slug, $routes, self::$hidden_group );
+			}
+			self::$hidden_group = false;
+			?>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Prints one group's rules: the group rule, then its families and loose endpoints in core's order.
+	 *
+	 * @param array  $rules  One role's stored rules.
+	 * @param string $group  Namespace, or NO_GROUP.
+	 * @param array  $routes The group's routes.
+	 * @param bool   $hidden Whether another group is the one shown.
+	 */
+	private static function render_group( array $rules, $group, array $routes, $hidden ) {
+		$allows = true === ( $rules['default'] ?? null );
+		$name   = self::group_name( $group );
+		$id     = 'dra-group-' . self::field( $group );
+		?>
+			<section class="dra-box dra-detail" id="<?php echo esc_attr( $id ); ?>" aria-labelledby="<?php echo esc_attr( $id ); ?>-h" data-dra-group="<?php echo esc_attr( $name ); ?>"<?php echo $hidden ? ' hidden' : ''; ?>>
+				<div class="dra-dhead">
+					<div>
+						<h2 id="<?php echo esc_attr( $id ); ?>-h"><?php echo esc_html( $name ); ?></h2>
+						<span class="dra-desc">
+							<?php
+							/* translators: %s: number of endpoints */
+							$total = sprintf( _n( '%s endpoint', '%s endpoints', count( $routes ), 'disable-json-api' ), number_format_i18n( count( $routes ) ) );
+							echo esc_html(
+								self::NO_GROUP === $group ? $total : sprintf(
+									/* translators: 1: namespace, 2: number of endpoints, in words */
+									__( '%1$s · %2$s, including any added later', 'disable-json-api' ),
+									$group,
+									$total
+								)
+							);
+							?>
+						</span>
+					</div>
+					<?php if ( self::NO_GROUP !== $group ) : ?>
+						<?php
+						$state = self::group_state( $rules, $group );
+						self::render_seg(
+							'dra_namespaces[' . self::field( $group ) . ']',
+							$id . '-rule',
+							/* translators: %s: group name */
+							sprintf( __( 'Rule for all of %s', 'disable-json-api' ), $name ),
+							/* translators: %s: group name */
+							sprintf( __( 'All of %s', 'disable-json-api' ), $name ),
+							$allows
+								? array(
+									'default' => __( 'Default (allowed)', 'disable-json-api' ),
+									'block'   => __( 'Block', 'disable-json-api' ),
+								)
+								: array(
+									'default' => __( 'Default (blocked)', 'disable-json-api' ),
+									'allow'   => __( 'Allow', 'disable-json-api' ),
+								),
+							'rule' === $state[1] ? ( $allows ? 'block' : 'allow' ) : 'default',
+							array( 'level' => 'group' )
+						);
+						echo self::status( $state[0], 'rule' === $state[1] ? __( 'rule', 'disable-json-api' ) : __( 'default', 'disable-json-api' ), $id . '-rule' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in status().
+						?>
+						<?php if ( 'hold' === $state[1] ) : ?>
+							<p class="dra-desc dra-hold">
+								<?php
+								echo esc_html(
+									$allows
+										/* translators: %s: group name */
+										? sprintf( __( 'Your rule allowing all of %s is on hold, since the default already allows it. It applies again if you change the default.', 'disable-json-api' ), $name )
+										/* translators: %s: group name */
+										: sprintf( __( 'Your rule blocking all of %s is on hold, since the default already blocks it. It applies again if you change the default.', 'disable-json-api' ), $name )
+								);
+								?>
+							</p>
+						<?php endif; ?>
+					<?php endif; ?>
+				</div>
+				<?php
+				$families = self::by_prefix( $group, $routes );
+				$of       = array();
+				foreach ( $families as $prefix => $members ) {
+					$of += array_fill_keys( $members, (string) $prefix );
+				}
+				$done = array();
+				foreach ( $routes as $route ) {
+					$prefix  = $of[ $route ];
+					$members = $families[ $prefix ];
+					// Families of one endpoint show as a plain row, unless a family rule is already stored.
+					if ( '' === $prefix || ( 1 === count( $members ) && ! isset( $rules['prefixes'][ $prefix ] ) ) ) {
+						self::render_route( $rules, $route, $group, '' );
+					} elseif ( ! isset( $done[ $prefix ] ) ) {
+						$done[ $prefix ] = true;
+						self::render_prefix( $rules, $prefix, $members, $group );
+					}
+				}
+				?>
+			</section>
+		<?php
+	}
+
+	/**
+	 * A group's own state: array( allowed, why ), why being 'rule', 'hold' (a rule the default
+	 * already covers, kept for a default flip) or 'default'.
+	 *
+	 * @param array  $rules One role's rules.
+	 * @param string $group Namespace, or NO_GROUP.
+	 * @return array
+	 */
+	private static function group_state( array $rules, $group ) {
+		$allows = true === ( $rules['default'] ?? null );
+		$value  = is_array( $rules['namespaces'] ?? null ) && self::NO_GROUP !== $group ? ( $rules['namespaces'][ $group ] ?? null ) : null;
+		if ( ! is_bool( $value ) ) {
+			return array( $allows, 'default' );
+		}
+		return $value === $allows ? array( $allows, 'hold' ) : array( $value, 'rule' );
+	}
+
+	/**
+	 * Prints one family: its rule, then its endpoints. Open when anything inside has a rule.
+	 *
+	 * @param array  $rules   One role's rules.
+	 * @param string $prefix  The family's prefix.
+	 * @param array  $members Its routes.
+	 * @param string $group   Namespace.
+	 */
+	private static function render_prefix( array $rules, $prefix, array $members, $group ) {
+		$name   = self::prefix_name( $prefix );
+		$id     = 'dra-p-' . self::field( $prefix );
+		$value  = $rules['prefixes'][ $prefix ] ?? null;
+		$open   = is_bool( $value );
+		$status = is_bool( $value ) ? array( $value, __( 'rule', 'disable-json-api' ) ) : self::inherited( $rules, $group );
+		foreach ( $members as $route ) {
+			$open = $open || isset( $rules['routes'][ $route ] );
+		}
+		?>
+		<details class="dra-fam"<?php echo $open ? ' open' : ''; ?>>
+			<summary>
+				<span class="dra-famname"><?php echo esc_html( $name ); ?></span>
+				<span class="dra-desc">
+					<?php
+					/* translators: %s: number of endpoints */
+					echo esc_html( sprintf( _n( '%s endpoint', '%s endpoints', count( $members ), 'disable-json-api' ), number_format_i18n( count( $members ) ) ) );
+					?>
+				</span>
+				<?php echo self::status( $status[0], $status[1], $id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in status(). ?>
+			</summary>
+			<div class="dra-ep dra-famrule">
+				<span>
+					<?php
+					/* translators: %s: family name, e.g. Users */
+					echo esc_html( sprintf( __( 'All %s endpoints, including any added later', 'disable-json-api' ), $name ) );
+					?>
+				</span>
+				<?php
+				self::render_seg(
+					'dra_prefixes[' . self::field( $prefix ) . ']',
+					$id,
+					/* translators: %s: family name, e.g. Users */
+					sprintf( __( 'Rule for all %s endpoints', 'disable-json-api' ), $name ),
+					/* translators: 1: family name, e.g. Users, 2: group name, e.g. WordPress core */
+					sprintf( __( 'All %1$s endpoints in %2$s', 'disable-json-api' ), $name, self::group_name( $group ) ),
+					self::three_way(),
+					is_bool( $value ) ? ( $value ? 'allow' : 'block' ) : 'default',
+					array(
+						'level' => 'family',
+						'name'  => $name,
+					)
+				);
+				echo self::status( $status[0], $status[1], $id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in status().
+				?>
+			</div>
+			<?php
+			foreach ( $members as $route ) {
+				self::render_route( $rules, $route, $group, $id );
+			}
+			?>
+		</details>
+		<?php
+	}
+
+	/**
+	 * Prints one endpoint row.
+	 *
+	 * @param array  $rules  One role's rules.
+	 * @param string $route  Route pattern.
+	 * @param string $group  Namespace, or NO_GROUP.
+	 * @param string $family Id of its family's radio group, '' if none shown.
+	 */
+	private static function render_route( array $rules, $route, $group, $family ) {
+		$id    = 'dra-r-' . self::field( $route );
+		$value = $rules['routes'][ $route ] ?? null;
+		$ns    = self::NO_GROUP === $group ? '' : $group;
+		$by    = Rule_Evaluator::decided_by( $rules, $route, $ns );
+		if ( ! $by ) {
+			$why = __( 'default', 'disable-json-api' );
+		} elseif ( 'routes' === $by[0] ) {
+			$why = __( 'rule', 'disable-json-api' );
+		} elseif ( 'prefixes' === $by[0] ) {
+			/* translators: %s: family name, e.g. Users */
+			$why = sprintf( __( 'from %s', 'disable-json-api' ), self::prefix_name( $by[1] ) );
+		} else {
+			$why = self::inherited( $rules, $group )[1];
+		}
+		?>
+		<div class="dra-ep">
+			<span class="dra-path"><?php echo self::route_name( $route, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in route_name(). ?></span>
+			<?php
+			$data = array( 'level' => 'route' );
+			if ( '' !== $family ) {
+				$data['in'] = $family;
+			}
+			self::render_seg(
+				'dra_routes[' . self::field( $route ) . ']',
+				$id,
+				/* translators: %s: endpoint, e.g. /wp/v2/users/[id] */
+				sprintf( __( 'Rule for %s', 'disable-json-api' ), self::route_name( $route ) ),
+				self::route_name( $route ),
+				self::three_way(),
+				is_bool( $value ) ? ( $value ? 'allow' : 'block' ) : 'default',
+				$data
+			);
+			echo self::status( Rule_Evaluator::is_allowed( $rules, $route, $ns ), $why, $id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in status().
+			?>
+		</div>
+		<?php
+	}
+
+	/**
+	 * What a family without its own rule gets: the group's rule, or the default.
+	 *
+	 * @param array  $rules One role's rules.
+	 * @param string $group Namespace, or NO_GROUP.
+	 * @return array array( allowed, why ).
+	 */
+	private static function inherited( array $rules, $group ) {
+		$state = self::group_state( $rules, $group );
+		/* translators: %s: group name, e.g. WordPress core */
+		return array( $state[0], 'rule' === $state[1] ? sprintf( __( 'from %s', 'disable-json-api' ), self::group_name( $group ) ) : __( 'default', 'disable-json-api' ) );
+	}
+
+	/**
+	 * Choices for family and endpoint rules.
+	 *
+	 * @return array
+	 */
+	private static function three_way() {
+		return array(
+			'default' => __( 'Default', 'disable-json-api' ),
+			'allow'   => __( 'Allow', 'disable-json-api' ),
+			'block'   => __( 'Block', 'disable-json-api' ),
+		);
+	}
+
+	/**
+	 * Prints a rule's segmented radio group. data-dra-change names it in the save bar's list.
+	 *
+	 * @param string $name    Field name.
+	 * @param string $id      Fieldset id; each radio's id adds its value.
+	 * @param string $legend  Accessible name.
+	 * @param string $change  Name in the save bar.
+	 * @param array  $choices Value => label.
+	 * @param string $checked Saved choice.
+	 * @param array  $data    More data-dra-* attributes for admin.js.
+	 */
+	private static function render_seg( $name, $id, $legend, $change, array $choices, $checked, array $data ) {
+		?>
+		<fieldset class="dra-seg" id="<?php echo esc_attr( $id ); ?>" data-dra-change="<?php echo esc_attr( $change ); ?>"<?php echo self::$hidden_group ? ' disabled' : ''; ?>
+			<?php
+			foreach ( $data as $key => $value ) {
+				echo ' data-dra-' . esc_attr( $key ) . '="' . esc_attr( $value ) . '"';
+			}
+			?>
+		>
+			<legend class="screen-reader-text"><?php echo esc_html( $legend ); ?></legend>
+			<?php foreach ( $choices as $value => $label ) : ?>
+				<input type="radio" id="<?php echo esc_attr( $id . '-' . $value ); ?>" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( $value ); ?>" <?php checked( $value, $checked ); ?>><label for="<?php echo esc_attr( $id . '-' . $value ); ?>"><?php echo esc_html( $label ); ?></label>
+			<?php endforeach; ?>
+		</fieldset>
+		<?php
+	}
+
+	/**
+	 * A status: "Allowed · rule". The same markup admin.js writes when a choice changes.
+	 *
+	 * @param bool   $allowed Whether it's allowed.
+	 * @param string $why     Why, e.g. "rule", "from Users", "default"; '' for none.
+	 * @param string $id      Radio group it belongs to, so admin.js can update it; '' for none.
+	 * @return string Escaped HTML.
+	 */
+	private static function status( $allowed, $why, $id = '' ) {
+		return sprintf(
+			'<span class="dra-eff %1$s"%2$s>%3$s%4$s</span>',
+			$allowed ? 'is-allow' : 'is-block',
+			'' === $id ? '' : ' data-dra-eff="' . esc_attr( $id ) . '"',
+			esc_html( $allowed ? __( 'Allowed', 'disable-json-api' ) : __( 'Blocked', 'disable-json-api' ) ),
+			'' === $why ? '' : ' <span>· ' . esc_html( $why ) . '</span>'
+		);
 	}
 
 	/**

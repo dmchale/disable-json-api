@@ -28,8 +28,19 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 	 * Clears request data.
 	 */
 	public function tear_down() {
-		unset( $_REQUEST['_wpnonce'], $_GET['role'], $_GET['dra_notice'], $_POST['role'], $_POST['default'] );
+		unset( $_REQUEST['_wpnonce'], $_GET['role'], $_GET['group'], $_GET['dra_notice'], $_POST['role'], $_POST['default'] );
+		$_POST = array();
 		parent::tear_down();
+	}
+
+	/**
+	 * A rule's form key, as Rules_Tab::field() makes it.
+	 *
+	 * @param string $key Route or prefix.
+	 * @return string
+	 */
+	private static function field( $key ) {
+		return substr( md5( $key ), 0, 12 );
 	}
 
 	/**
@@ -38,14 +49,18 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 	 * @param string $role         Role slug, or Rules_Tab::VISITORS.
 	 * @param string $mode         Default to save.
 	 * @param string $nonce_action Nonce action to sign with.
+	 * @param array  $post         More posted fields, e.g. a group's rules.
 	 * @return string
 	 * @throws WPDieException When the handler refuses the request.
 	 */
-	private function save( $role, $mode, $nonce_action = Rules_Tab::SAVE ) {
+	private function save( $role, $mode, $nonce_action = Rules_Tab::SAVE, array $post = array() ) {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$_REQUEST['_wpnonce'] = wp_create_nonce( $nonce_action );
-		$_POST['role']        = $role;
-		$_POST['default']     = $mode;
+		$_POST                = $post + array(
+			'role'         => $role,
+			'default'      => $mode,
+			'dra_complete' => '1',
+		);
 		add_filter(
 			'wp_redirect',
 			function ( $location ) {
@@ -246,5 +261,143 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Nothing is blocked for logged-out visitors. <strong>Not recommended for public sites.</strong>', $html );
 		$this->assertSame( 1, substr_count( $html, '>Save changes</button>' ), 'The save bar is the only Save.' );
 		$this->assertSame( 'Everything', Overview_Tab::reach( $settings['logged_out'] )['text'] );
+	}
+
+	/**
+	 * A save sets and clears endpoint, family and group rules in any group, and leaves everything else alone:
+	 * rules that weren't posted (JavaScript sends only changes), inactive rules, unknown keys and bad values.
+	 */
+	public function test_save_group_rules() {
+		$settings               = Settings::defaults();
+		$settings['logged_out'] = array(
+			'default'  => true,
+			'prefixes' => array( '/wp/v2/users' => false ),
+			'routes'   => array(
+				'/oembed/1.0/embed' => false,
+				'/oembed/1.0/proxy' => false,
+				'/gone/v1/thing'    => true,
+			),
+		);
+		update_option( Settings::OPTION, $settings );
+
+		$location = $this->save(
+			Rules_Tab::VISITORS,
+			'allow',
+			Rules_Tab::SAVE,
+			array(
+				'group'          => 'oembed/1.0',
+				'dra_namespaces' => array( self::field( 'wp/v2' ) => 'block' ),
+				'dra_prefixes'   => array(
+					self::field( '/wp/v2/users' ) => 'default',
+					self::field( '/wp/v2/posts' ) => 'allow',
+				),
+				'dra_routes'     => array(
+					self::field( '/wp/v2/users/me' )   => 'allow',
+					self::field( '/wp/v2/comments' )   => 'nonsense',
+					self::field( '/oembed/1.0/embed' ) => 'default',
+					self::field( '/elsewhere' )        => 'block',
+				),
+			)
+		);
+		$this->assertStringContainsString( 'group=oembed%2F1.0', $location, 'Back to the group that was shown.' );
+		$this->assertSame(
+			array(
+				'default'    => true,
+				'prefixes'   => array( '/wp/v2/posts' => true ),
+				'routes'     => array(
+					'/oembed/1.0/proxy' => false,
+					'/gone/v1/thing'    => true,
+					'/wp/v2/users/me'   => true,
+				),
+				'namespaces' => array( 'wp/v2' => false ),
+			),
+			get_option( Settings::OPTION )['logged_out']
+		);
+	}
+
+	/**
+	 * A group rule on hold shows as "Default" and survives a save that leaves it there; an active one is cleared.
+	 */
+	public function test_group_rule_on_hold() {
+		$settings                    = Settings::defaults();
+		$settings['roles']['editor'] = array(
+			'default'    => true,
+			'namespaces' => array( 'wp/v2' => true ),
+		);
+		update_option( Settings::OPTION, $settings );
+
+		$_GET['role'] = 'editor';
+		$html         = $this->render();
+		$this->assertMatchesRegularExpression( '/name="dra_namespaces\[' . self::field( 'wp/v2' ) . '\]" value="default"\s+checked/', $html );
+		$this->assertStringContainsString( 'Your rule allowing all of WordPress core is on hold', $html );
+
+		$post = array( 'dra_namespaces' => array( self::field( 'wp/v2' ) => 'default' ) );
+		$this->save( 'editor', 'deny', Rules_Tab::SAVE, $post );
+		$this->assertSame( array( 'wp/v2' => true ), get_option( Settings::OPTION )['roles']['editor']['namespaces'], 'Kept, and active again under the new default.' );
+
+		$this->save( 'editor', 'deny', Rules_Tab::SAVE, $post );
+		$this->assertArrayNotHasKey( 'namespaces', get_option( Settings::OPTION )['roles']['editor'], 'An active rule set back to Default is cleared.' );
+	}
+
+	/**
+	 * A post cut short by max_input_vars (no end-of-form marker) saves nothing; an unknown group just isn't shown again.
+	 */
+	public function test_refuses_cut_short_post() {
+		update_option( Settings::OPTION, Settings::defaults() );
+		try {
+			$this->save( Rules_Tab::VISITORS, 'deny', Rules_Tab::SAVE, array( 'dra_complete' => null ) );
+			$this->fail( 'Saved a post without its last field.' );
+		} catch ( WPDieException $e ) {
+			$this->assertStringContainsString( 'max_input_vars', $e->getMessage() );
+			$this->assertSame( Settings::defaults(), get_option( Settings::OPTION ) );
+		}
+
+		$location = $this->save( Rules_Tab::VISITORS, 'deny', Rules_Tab::SAVE, array( 'group' => 'gone/v1' ) );
+		$this->assertStringNotContainsString( 'group=', $location );
+	}
+
+	/**
+	 * The group list, the picked group with families and loose endpoints, chips, and statuses with reasons.
+	 */
+	public function test_shows_groups_and_rules() {
+		update_option( Settings::OPTION, Settings::defaults() );
+
+		$_GET['role'] = Rules_Tab::VISITORS;
+		$html         = $this->render();
+		$this->assertMatchesRegularExpression( '/aria-current="page">\s*<span class="dra-gname">WordPress core /', $html, 'The biggest group is picked first.' );
+		$this->assertStringContainsString( 'wp/v2 · ', $html );
+		$this->assertStringContainsString( ' · 1 exception<', $html );
+		$this->assertStringContainsString( '<span class="dra-famname">Users</span>', $html );
+		$this->assertMatchesRegularExpression( '/name="dra_prefixes\[' . self::field( '/wp/v2/users' ) . '\]" value="block"\s+checked/', $html );
+		$this->assertStringContainsString( 'Blocked <span>· from Users</span>', $html );
+		$this->assertStringContainsString( 'Allowed <span>· default</span>', $html );
+		$this->assertStringContainsString( '<span class="dra-path">/wp/v2/search</span>', $html, 'A single endpoint is a plain row.' );
+		$this->assertStringNotContainsString( '<span class="dra-famname">Search</span>', $html );
+		$this->assertMatchesRegularExpression( '/\/wp\/v2\/users\/<span class="dra-w"><button [^>]+>\[id\]<\/button><code class="dra-pop" role="tooltip" id="[^"]+">\(\?P&lt;id&gt;\[\\\\d\]\+\)<\/code>/', $html );
+		$this->assertStringNotContainsString( '/wp/v2/users/(', $html, 'Raw patterns only behind chips.' );
+
+		// Every group is on the page; the hidden ones have their rules disabled, so saving without JavaScript sends one group.
+		$_GET['group'] = Rules_Tab::NO_GROUP;
+		$html          = $this->render();
+		$this->assertMatchesRegularExpression( '/<section [^>]*data-dra-group="Not in a group">/', $html, 'The picked group is shown.' );
+		$this->assertMatchesRegularExpression( '/<section [^>]*data-dra-group="WordPress core" hidden>/', $html );
+		$this->assertStringContainsString( '<input type="hidden" name="group" value="/">', $html );
+		preg_match( '/<section [^>]*data-dra-group="Not in a group">.*?<\/section>/s', $html, $shown );
+		$this->assertStringNotContainsString( 'dra_namespaces', $shown[0], 'Routes with no namespace take route rules only.' );
+		$this->assertStringNotContainsString( ' disabled', $shown[0] );
+		preg_match( '/<section [^>]*data-dra-group="WordPress core" hidden>.*?<\/section>/s', $html, $other );
+		$this->assertSame( substr_count( $other[0], '<fieldset' ), substr_count( $other[0], ' disabled' ) );
+		$this->assertMatchesRegularExpression( '/<input type="hidden" name="dra_complete" value="1">\s*<\/form>/', $html, 'The marker is the last field.' );
+	}
+
+	/**
+	 * Placeholders are the top-level groups, nested and escaped parentheses included.
+	 */
+	public function test_route_parts() {
+		$this->assertSame( array( '/wp/v2/users' ), Rules_Tab::route_parts( '/wp/v2/users' ) );
+		$this->assertSame(
+			array( '/a/', array( 'id', '(?P<id>(?:[\d]+|me))' ), '/b/', array( 'x', '(?P<x>[\(\)]+)' ), '/', array( '…', '(\d+)' ) ),
+			Rules_Tab::route_parts( '/a/(?P<id>(?:[\d]+|me))/b/(?P<x>[\(\)]+)/(\d+)' )
+		);
 	}
 }
