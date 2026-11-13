@@ -506,6 +506,13 @@
 	background: #fcf9e8;
 }
 
+/* The endpoint a link opened (e.g. "View in Rules" on the Denied tab), clear of the admin bar when scrolled to. */
+.dra-ep.is-target {
+	scroll-margin-top: 80px;
+	box-shadow: inset 4px 0 0 #2271b1;
+	background: #f0f6fc;
+}
+
 .dra-path {
 	min-width: 0;
 	font-family: Consolas, Monaco, monospace;

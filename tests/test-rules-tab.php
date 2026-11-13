@@ -348,6 +348,29 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A link to one endpoint (Denied tab's "View in Rules") opens its family and highlights its row.
+	 */
+	public function test_link_to_endpoint() {
+		update_option( Settings::OPTION, Settings::defaults() );
+		$posts        = '/<details class="dra-fam" open>\s*<summary>\s*<span class="dra-famname">Posts<\/span>/';
+		$_GET['role'] = Rules_Tab::VISITORS;
+
+		$html = $this->render();
+		$this->assertDoesNotMatchRegularExpression( $posts, $html, 'Closed unless linked to.' );
+		$this->assertStringNotContainsString( 'id="dra-target"', $html );
+
+		$_GET['endpoint'] = wp_slash( '/wp/v2/posts/(?P<id>[\d]+)' );
+		$html             = $this->render();
+		$this->assertMatchesRegularExpression( $posts, $html );
+		$this->assertSame( 1, substr_count( $html, 'id="dra-target"' ) );
+		$this->assertMatchesRegularExpression( '/<div class="dra-ep is-target" id="dra-target">\s*<span class="dra-path">\/wp\/v2\/posts\/<span class="dra-w">/', $html );
+
+		$_GET['endpoint'] = '/acme/v1/nope';
+		$this->assertStringNotContainsString( 'id="dra-target"', $this->render(), 'Unknown endpoints are ignored.' );
+		unset( $_GET['endpoint'] );
+	}
+
+	/**
 	 * The group list, the picked group with families and loose endpoints, chips, and statuses with reasons.
 	 */
 	public function test_shows_groups_and_rules() {

@@ -37,6 +37,19 @@ final class Rules_Tab {
 	private static $hidden_group = false;
 
 	/**
+	 * The endpoint a link asked to show (e.g. from the Denied tab): its family opens and its row is
+	 * highlighted with the TARGET id, so the link's #anchor scrolls to it.
+	 *
+	 * @var string
+	 */
+	private static $target = '';
+
+	/**
+	 * Id of the highlighted endpoint row, for links to end with `#` . TARGET.
+	 */
+	const TARGET = 'dra-target';
+
+	/**
 	 * Form action (and nonce action) for "Save changes".
 	 */
 	const SAVE = 'disable_rest_api_save_rules';
@@ -436,6 +449,9 @@ final class Rules_Tab {
 		if ( ! isset( $groups[ $group ] ) ) {
 			$group = (string) key( $groups );
 		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only matched against the shown group's routes.
+		$target       = isset( $_GET['endpoint'] ) && is_string( $_GET['endpoint'] ) ? wp_unslash( $_GET['endpoint'] ) : '';
+		self::$target = in_array( $target, $groups[ $group ], true ) ? $target : '';
 		?>
 		<div class="dra-panes" data-dra-default="<?php echo true === ( $rules['default'] ?? null ) ? 'allow' : 'block'; ?>">
 			<nav class="dra-box dra-groups" aria-label="<?php esc_attr_e( 'Endpoint groups', 'disable-json-api' ); ?>">
@@ -617,7 +633,7 @@ final class Rules_Tab {
 		$name   = Route_Names::prefix_name( $prefix );
 		$id     = 'dra-p-' . self::field( $prefix );
 		$value  = $rules['prefixes'][ $prefix ] ?? null;
-		$open   = is_bool( $value );
+		$open   = is_bool( $value ) || in_array( self::$target, $members, true );
 		$status = is_bool( $value ) ? array( $value, __( 'rule', 'disable-json-api' ) ) : self::inherited( $rules, $group );
 		foreach ( $members as $route ) {
 			$open = $open || isset( $rules['routes'][ $route ] );
@@ -692,7 +708,7 @@ final class Rules_Tab {
 			$why = self::inherited( $rules, $group )[1];
 		}
 		?>
-		<div class="dra-ep">
+		<div class="dra-ep<?php echo self::$target === $route ? ' is-target" id="' . esc_attr( self::TARGET ) : ''; ?>">
 			<span class="dra-path"><?php echo Route_Names::route_name( $route, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in Route_Names::route_name(). ?></span>
 			<?php
 			$data = array( 'level' => 'route' );
