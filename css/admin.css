@@ -1,5 +1,11 @@
 /* Disable REST API settings page. Colours are WordPress admin's own. */
 
+/* Every tab starts the same distance below the tab bar, whatever its first element. A box's own top
+   margin collapses into this one, so it never adds to it. */
+.dra-wrap > .nav-tab-wrapper {
+	margin-bottom: 20px;
+}
+
 /* One right edge for the whole page: every box, the group panes and the save bar end at 1180px, borders included. */
 .dra-box {
 	box-sizing: border-box;
