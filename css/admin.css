@@ -298,8 +298,9 @@
 	display: block;
 }
 
-/* The bar is the only Save on the tab, so it hides only when there's nothing to save. */
-.dra-rules.dra-js .dra-savebar:not(.is-dirty) {
+/* The bar is the only Save on the tab, so it hides only when there's nothing to save. Core's body.js
+   class is set before first paint, unlike anything admin.js (footer) does, so there's no flash. */
+.js .dra-rules .dra-savebar:not(.is-dirty) {
 	display: none;
 }
 

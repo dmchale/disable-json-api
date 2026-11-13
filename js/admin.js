@@ -30,7 +30,6 @@
 	var chooser = document.getElementById( 'dra-role' );
 	if ( chooser ) {
 		var saved = chooser.value;
-		document.querySelector( '.dra-switch-button' ).hidden = true;
 		chooser.addEventListener( 'change', function () {
 			var dirty = document.querySelector( '.dra-savebar.is-dirty' );
 			if ( dirty && ! window.confirm( window.wp.i18n.__( 'You have unsaved changes. Switch anyway and lose them?', 'disable-json-api' ) ) ) {
@@ -132,7 +131,6 @@
 	form.addEventListener( 'reset', function () {
 		window.setTimeout( update );
 	} );
-	form.classList.add( 'dra-js' );
 	toggle.hidden = false;
 	update();
 }() );

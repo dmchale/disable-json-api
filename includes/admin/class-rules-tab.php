@@ -291,8 +291,8 @@ final class Rules_Tab {
 					<option value="<?php echo esc_attr( $slug ); ?>" <?php selected( (string) $slug, $role ); ?>><?php echo esc_html( $label ); ?></option>
 				<?php endforeach; ?>
 			</select>
-			<?php // Without JavaScript; admin.js hides it and switches as soon as a role is picked. ?>
-			<button type="submit" class="button dra-switch-button" form="dra-switch"><?php esc_html_e( 'Switch', 'disable-json-api' ); ?></button>
+			<?php // Without JavaScript only (core's hide-if-js); admin.js switches as soon as a role is picked. ?>
+			<button type="submit" class="button dra-switch-button hide-if-js" form="dra-switch"><?php esc_html_e( 'Switch', 'disable-json-api' ); ?></button>
 		</div>
 		<?php
 	}
