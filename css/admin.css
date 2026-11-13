@@ -141,3 +141,235 @@
 		gap: 8px;
 	}
 }
+
+/* A friendly term that reveals its technical detail on hover, focus or tap. */
+.dra-w {
+	position: relative;
+	display: inline-flex;
+}
+
+.dra-chip {
+	margin: 0 1px;
+	padding: 0 3px;
+	font: inherit;
+	line-height: 1.35;
+	color: #1d2327;
+	background: #f0f6fc;
+	border: 1px dashed #2271b1;
+	border-radius: 3px;
+	cursor: pointer;
+}
+
+.dra-chip:hover,
+.dra-chip[aria-expanded="true"] {
+	color: #fff;
+	background: #2271b1;
+	border-style: solid;
+}
+
+.dra-pop {
+	display: none;
+	position: absolute;
+	top: 100%;
+	inset-inline-start: 0;
+	z-index: 3;
+	margin-top: 6px;
+	padding: 6px 8px;
+	font-family: Consolas, Monaco, monospace;
+	font-size: 12px;
+	white-space: nowrap;
+	color: #f0f0f1;
+	background: #1d2327;
+	border-radius: 3px;
+}
+
+.dra-w:hover .dra-pop,
+.dra-w:focus-within .dra-pop,
+.dra-chip[aria-expanded="true"] + .dra-pop {
+	display: block;
+}
+
+/* Rules tab: one form for the page, saved from the bar at the bottom. */
+.dra-rules .dra-box {
+	max-width: 1180px;
+}
+
+.dra-top {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 14px 16px;
+	/* Top-aligned on 30px lines, so a longer explanation never moves the labels. */
+	align-items: start;
+	margin: 0 0 16px;
+	padding: 12px;
+}
+
+.dra-lbl,
+.dra-line-30 {
+	margin: 0;
+	line-height: 30px;
+}
+
+.dra-lbl {
+	font-weight: 600;
+	color: #1d2327;
+}
+
+.dra-field {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+.dra-defrow {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 18px;
+	align-items: center;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.dra-defrow input[type="radio"] {
+	margin: 0 -12px 0 0;
+}
+
+.dra-defrow label {
+	min-height: 30px;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+/* The picked default's explanation, without JavaScript. */
+.dra-dd {
+	display: none;
+	flex-basis: 100%;
+	margin: 2px 0 0;
+	color: #646970;
+}
+
+#dra-d-deny:checked ~ .dra-dd-deny,
+#dra-d-allow:checked ~ .dra-dd-allow,
+#dra-d-all:checked ~ .dra-dd-all {
+	display: block;
+}
+
+/* "Allow everything" swaps the rule tools and save bar for one panel. */
+.dra-allowall {
+	display: none;
+	margin: 0 0 16px;
+	padding: 20px;
+	border-left: 4px solid #dba617;
+}
+
+.dra-allowall h2 {
+	margin: 0 0 6px;
+	font-size: 1.3em;
+}
+
+.dra-allowall p {
+	margin: 0 0 6px;
+}
+
+/* Only while "Allow everything" is a new, unsaved choice: [checked] is the saved one, :checked the current. */
+.dra-rules:has(#dra-d-all:checked:not([checked])) .dra-allowall {
+	display: block;
+}
+
+.dra-rules:has(#dra-d-all:checked) .dra-savebar,
+.dra-rules.dra-js .dra-savebar:not(.is-dirty) {
+	display: none;
+}
+
+/* Pinned to the bottom of the window, beside the admin menu. Room is left so it never covers the form. */
+.dra-rules {
+	padding-bottom: 80px;
+}
+
+.dra-savebar {
+	position: fixed;
+	bottom: 0;
+	inset-inline: 160px 0;
+	z-index: 100;
+	padding: 10px 20px;
+	background: #fff;
+	border-top: 1px solid #c3c4c7;
+	box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.folded .dra-savebar {
+	inset-inline-start: 36px;
+}
+
+.dra-bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+	align-items: center;
+}
+
+.dra-spacer {
+	flex: 1;
+}
+
+.dra-toggle {
+	padding: 0;
+	background: none;
+	border: 0;
+	font: inherit;
+	font-weight: 600;
+	color: #1d2327;
+	cursor: pointer;
+}
+
+.dra-toggle::before {
+	content: "\25B4";
+	margin-inline-end: 6px;
+}
+
+.dra-toggle[aria-expanded="true"]::before {
+	content: "\25BE";
+}
+
+.dra-pending {
+	max-width: 720px;
+	margin: 0 0 10px;
+	padding: 0;
+	list-style: none;
+}
+
+.dra-pending li {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	justify-content: space-between;
+	padding: 5px 0;
+	border-bottom: 1px solid #f0f0f1;
+}
+
+.dra-pending .dra-more {
+	color: #646970;
+}
+
+@media screen and (max-width: 960px) {
+	.auto-fold .dra-savebar {
+		inset-inline-start: 36px;
+	}
+}
+
+@media screen and (max-width: 782px) {
+	.dra-savebar,
+	.auto-fold .dra-savebar {
+		inset-inline-start: 0;
+	}
+}
+
+@media screen and (max-width: 600px) {
+	.dra-top {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

@@ -45,6 +45,7 @@ final class Admin {
 		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue' ) );
 		add_filter( 'removable_query_args', array( self::class, 'removable_query_args' ) );
 		Overview_Tab::register();
+		Rules_Tab::register();
 	}
 
 	/**
@@ -63,9 +64,10 @@ final class Admin {
 	 *
 	 * @param string $notice Key of one of the tab's messages.
 	 * @param string $tab    Tab slug, or '' for the landing tab.
+	 * @param array  $args   More query args, e.g. which role the tab shows.
 	 */
-	public static function redirect( $notice, $tab = '' ) {
-		wp_safe_redirect( add_query_arg( self::NOTICE, $notice, self::url( $tab ) ) );
+	public static function redirect( $notice, $tab = '', array $args = array() ) {
+		wp_safe_redirect( add_query_arg( array( self::NOTICE => $notice ) + $args, self::url( $tab ) ) );
 		exit;
 	}
 
@@ -117,7 +119,8 @@ final class Admin {
 			return;
 		}
 		wp_enqueue_style( 'disable-rest-api-admin', plugins_url( 'css/admin.css', __DIR__ ), array(), VERSION );
-		wp_enqueue_script( 'disable-rest-api-admin', plugins_url( 'js/admin.js', __DIR__ ), array(), VERSION, array( 'in_footer' => true ) );
+		wp_enqueue_script( 'disable-rest-api-admin', plugins_url( 'js/admin.js', __DIR__ ), array( 'wp-i18n' ), VERSION, array( 'in_footer' => true ) );
+		wp_set_script_translations( 'disable-rest-api-admin', 'disable-json-api' );
 	}
 
 	/**
@@ -129,6 +132,54 @@ final class Admin {
 	public static function action_links( $links ) {
 		array_unshift( $links, '<a href="' . esc_url( self::url() ) . '">' . esc_html__( 'Settings', 'disable-json-api' ) . '</a>' );
 		return $links;
+	}
+
+	/**
+	 * Roles that can change these settings. Their users always get full access (Dispatch_Guard), so
+	 * the tabs show them as "always full access" and never as something to configure.
+	 *
+	 * @return string[] Role slugs.
+	 */
+	public static function locked_roles() {
+		$locked = array();
+		foreach ( wp_roles()->role_objects as $slug => $role ) {
+			if ( $role->has_cap( self::CAPABILITY ) ) {
+				$locked[] = $slug;
+			}
+		}
+		return $locked;
+	}
+
+	/**
+	 * A friendly term as a small dashed button that reveals the technical detail behind it on hover,
+	 * keyboard focus and tap (raw route patterns: the same chip, not a hover-only tooltip).
+	 *
+	 * @param string $label  Friendly text shown in the sentence.
+	 * @param string $detail Technical detail it reveals, e.g. a capability or a route pattern.
+	 * @return string Escaped HTML.
+	 */
+	public static function chip( $label, $detail ) {
+		static $count = 0;
+		$id           = 'dra-chip-' . ( ++$count );
+		return sprintf(
+			'<span class="dra-w"><button type="button" class="dra-chip" aria-expanded="false" aria-describedby="%1$s">%2$s</button><code class="dra-pop" role="tooltip" id="%1$s">%3$s</code></span>',
+			esc_attr( $id ),
+			esc_html( $label ),
+			esc_html( $detail )
+		);
+	}
+
+	/**
+	 * Why a role that can change these settings is never blocked, with the capability behind a chip.
+	 *
+	 * @return string Escaped HTML.
+	 */
+	public static function locked_reason() {
+		return sprintf(
+			/* translators: %s: the words "site's settings", shown as a button that reveals the capability check */
+			esc_html__( 'Users with this role can manage your %s, so they\'re never blocked.', 'disable-json-api' ),
+			self::chip( __( 'site\'s settings', 'disable-json-api' ), "current_user_can( '" . self::CAPABILITY . "' )" )
+		);
 	}
 
 	/**
@@ -188,6 +239,8 @@ final class Admin {
 			</nav>
 			<?php if ( 'overview' === $current ) : ?>
 				<?php Overview_Tab::render(); ?>
+			<?php elseif ( 'rules' === $current ) : ?>
+				<?php Rules_Tab::render(); ?>
 			<?php else : ?>
 				<h2><?php echo esc_html( $tabs[ $current ] ); ?></h2>
 				<p><?php esc_html_e( 'This tab is not built yet.', 'disable-json-api' ); ?></p>

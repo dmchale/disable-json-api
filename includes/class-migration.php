@@ -72,7 +72,11 @@ final class Migration {
 	 */
 	private static function role( $entry ) {
 		if ( is_array( $entry ) && true === ( $entry['default_allow'] ?? null ) ) {
-			return array( 'default' => true ); // 1.x ignored this role's allow_list (7.1, 7.2).
+			// "Allow everything": 1.x ignored this role's allow_list (7.1, 7.2).
+			return array(
+				'default' => true,
+				'all'     => true,
+			);
 		}
 
 		$routes = array();

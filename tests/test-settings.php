@@ -162,7 +162,13 @@ class Test_Settings extends WP_UnitTestCase {
 		add_role( 'none', 'None' );
 		add_option( Settings::OPTION_1X, array( 'roles' => array( 'none' => array( 'default_allow' => true ) ) ) );
 
-		$this->assertSame( array( 'default' => true ), Settings::load()['roles']['none'] );
+		$this->assertSame(
+			array(
+				'default' => true,
+				'all'     => true,
+			),
+			Settings::load()['roles']['none']
+		);
 		remove_role( 'none' );
 	}
 
@@ -261,7 +267,13 @@ class Test_Settings extends WP_UnitTestCase {
 
 		$settings = Settings::load();
 
-		$this->assertSame( array( 'default' => true ), $settings['logged_out'] );
+		$this->assertSame(
+			array(
+				'default' => true,
+				'all'     => true,
+			),
+			$settings['logged_out']
+		);
 		$this->assertArrayHasKey( 'migration', $settings );
 		$this->assertSame( $raw, get_option( Settings::OPTION_UNUSABLE ) );
 		$this->assertArrayNotHasKey( Settings::OPTION_UNUSABLE, wp_load_alloptions(), 'Must not be autoloaded.' );

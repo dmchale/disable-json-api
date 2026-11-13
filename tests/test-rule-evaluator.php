@@ -148,4 +148,44 @@ class Test_Rule_Evaluator extends WP_UnitTestCase {
 		$this->assertFalse( Rule_Evaluator::is_allowed( array( 'default' => false ), null, null ) );
 		$this->assertTrue( Rule_Evaluator::is_allowed( array( 'default' => true ), null, null ) );
 	}
+
+	/**
+	 * "Allow everything" puts the role's rules on hold; `all` alone, without an allow default, allows nothing.
+	 */
+	public function test_allow_everything_holds_rules() {
+		$rules = array(
+			'default'  => true,
+			'all'      => true,
+			'prefixes' => array( '/wp/v2/users' => false ),
+			'routes'   => array( '/' => false ),
+		);
+		$this->assertTrue( Rule_Evaluator::is_allowed( $rules, '/wp/v2/users', 'wp/v2' ) );
+		$this->assertTrue( Rule_Evaluator::is_allowed( $rules, '/', null ) );
+
+		unset( $rules['all'] );
+		$this->assertFalse( Rule_Evaluator::is_allowed( $rules, '/wp/v2/users', 'wp/v2' ), 'Without the flag the blocks apply again.' );
+
+		$this->assertFalse(
+			Rule_Evaluator::is_allowed(
+				array(
+					'default' => false,
+					'all'     => true,
+				),
+				'/wp/v2/posts',
+				'wp/v2'
+			)
+		);
+		$this->assertFalse(
+			Rule_Evaluator::is_allowed(
+				array(
+					'default' => true,
+					'all'     => 1,
+					'routes'  => array( '/' => false ),
+				),
+				'/',
+				null
+			),
+			'Only a strict true counts.'
+		);
+	}
 }

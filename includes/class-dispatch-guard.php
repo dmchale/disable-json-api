@@ -65,8 +65,8 @@ final class Dispatch_Guard {
 			return $result;
 		}
 
-		// Super admins always get full access (rules model 1). Single-site is_super_admin() means any admin.
-		if ( is_multisite() && is_super_admin() ) {
+		// Super admins, and anyone who can change these settings (Admin::CAPABILITY), always get full access (rules model 1).
+		if ( is_super_admin() || current_user_can( 'manage_options' ) ) {
 			return $result;
 		}
 

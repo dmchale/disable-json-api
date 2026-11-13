@@ -103,8 +103,11 @@ final class Overview_Tab {
 		if ( ! is_array( $settings['roles'] ?? null ) ) {
 			return;
 		}
-		foreach ( array_keys( array_diff_key( wp_roles()->get_names(), $settings['roles'] ) ) as $slug ) {
-			$settings['roles'][ $slug ] = array( 'default' => true );
+		foreach ( array_keys( array_diff_key( wp_roles()->get_names(), $settings['roles'], array_flip( Admin::locked_roles() ) ) ) as $slug ) {
+			$settings['roles'][ $slug ] = array(
+				'default' => true,
+				'all'     => true,
+			);
 		}
 		// shortcut: no History entry yet; record one here when revisions land (6.6).
 		update_option( Settings::OPTION, $settings, true );
@@ -125,12 +128,14 @@ final class Overview_Tab {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only opens the form; saving is checked.
 		$changing = $presets && isset( $_GET['change'] ) && 'visitors' === $_GET['change'];
 		$rows     = array();
+		// Roles that can change these settings always have full access, whatever is stored for them.
+		$locked = array_intersect_key( $names, array_flip( Admin::locked_roles() ) );
 		// shortcut: a malformed roles list (hand-edited) shows no role rows at all; Access denies every role then.
 		$roles = is_array( $roles ) ? $roles : array();
-		foreach ( array_intersect_key( $names, $roles ) as $slug => $name ) {
+		foreach ( array_diff_key( array_intersect_key( $names, $roles ), $locked ) as $slug => $name ) {
 			$rows[ $slug ] = array( $name, self::reach( $roles[ $slug ] ) );
 		}
-		$unmanaged = is_array( $settings['roles'] ?? null ) ? array_values( array_diff_key( $names, $roles ) ) : array();
+		$unmanaged = is_array( $settings['roles'] ?? null ) ? array_values( array_diff_key( $names, $roles, $locked ) ) : array();
 		?>
 		<section class="dra-box" aria-labelledby="dra-who">
 			<div class="dra-box-h"><h2 id="dra-who"><?php esc_html_e( 'Who can reach your REST API', 'disable-json-api' ); ?></h2></div>
@@ -143,7 +148,7 @@ final class Overview_Tab {
 						self::state( $visitors['text'], $visitors['allow'], $visitors['open'] );
 						?>
 						<?php if ( ! $presets ) : ?>
-							<a class="button button-small" href="<?php echo esc_url( Admin::url( 'rules' ) ); ?>"><?php esc_html_e( 'Manage', 'disable-json-api' ); ?></a>
+							<a class="button button-small" href="<?php echo esc_url( add_query_arg( 'role', Rules_Tab::VISITORS, Admin::url( 'rules' ) ) ); ?>"><?php esc_html_e( 'Manage', 'disable-json-api' ); ?></a>
 						<?php elseif ( ! $changing ) : ?>
 							<a class="button button-small" href="<?php echo esc_url( add_query_arg( 'change', 'visitors', Admin::url() ) . '#dra-visitors' ); ?>"><?php esc_html_e( 'Change', 'disable-json-api' ); ?></a>
 						<?php endif; ?>
@@ -156,6 +161,15 @@ final class Overview_Tab {
 					?>
 				</div>
 			</div>
+			<?php foreach ( $locked as $who ) : ?>
+				<div class="dra-row">
+					<div class="dra-who"><?php echo esc_html( $who ); ?></div>
+					<div>
+						<?php self::state( __( 'Always full access', 'disable-json-api' ), true, false ); ?>
+						<p class="dra-desc"><?php echo Admin::locked_reason(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in Admin. ?></p>
+					</div>
+				</div>
+			<?php endforeach; ?>
 			<?php foreach ( $rows as $slug => list( $who, $reach ) ) : ?>
 				<div class="dra-row">
 					<div class="dra-who"><?php echo esc_html( $who ); ?></div>
@@ -235,7 +249,7 @@ final class Overview_Tab {
 				printf(
 					/* translators: %s: link to the Rules tab */
 					esc_html__( 'Or set exactly what\'s allowed on the %s.', 'disable-json-api' ),
-					'<a href="' . esc_url( Admin::url( 'rules' ) ) . '">' . esc_html__( 'Rules tab', 'disable-json-api' ) . '</a>'
+					'<a href="' . esc_url( add_query_arg( 'role', Rules_Tab::VISITORS, Admin::url( 'rules' ) ) ) . '">' . esc_html__( 'Rules tab', 'disable-json-api' ) . '</a>'
 				);
 				?>
 			</p>
@@ -278,7 +292,9 @@ final class Overview_Tab {
 		$rules = is_array( $rules ) ? $rules : array();
 		$allow = true === ( $rules['default'] ?? null ); // Same as Rule_Evaluator: only true allows.
 		$count = 0;
-		foreach ( array( 'namespaces', 'prefixes', 'routes' ) as $level ) {
+		// "Allow everything" keeps its rules on hold, so none of them count.
+		$levels = Rule_Evaluator::allows_everything( $rules ) ? array() : array( 'namespaces', 'prefixes', 'routes' );
+		foreach ( $levels as $level ) {
 			foreach ( (array) ( $rules[ $level ] ?? array() ) as $value ) {
 				$count += (int) ( ( true === $value ) !== $allow );
 			}

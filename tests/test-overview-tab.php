@@ -20,6 +20,7 @@ class Test_Overview_Tab extends WP_UnitTestCase {
 		parent::set_up_before_class();
 		require_once dirname( __DIR__ ) . '/includes/class-admin.php';
 		require_once dirname( __DIR__ ) . '/includes/admin/class-overview-tab.php';
+		require_once dirname( __DIR__ ) . '/includes/admin/class-rules-tab.php';
 	}
 
 	/**
@@ -116,6 +117,7 @@ class Test_Overview_Tab extends WP_UnitTestCase {
 		$_GET['change'] = 'visitors';
 		$html           = $this->render();
 		$this->assertMatchesRegularExpression( '/value="users" required\s+checked/', $html );
+		$this->assertStringContainsString( 'tab=rules&#038;role=*">Rules tab</a>', $html, 'The Rules tab link opens logged-out visitors.' );
 		$this->assertStringNotContainsString( 'change=visitors', $html, 'The Change link hides while the form is open.' );
 	}
 
@@ -139,7 +141,7 @@ class Test_Overview_Tab extends WP_UnitTestCase {
 		update_option( Settings::OPTION, $settings );
 		$html = $this->render();
 		$this->assertStringNotContainsString( 'id="dra-visitors"', $html, 'Custom rules never get the presets, even when asked.' );
-		$this->assertMatchesRegularExpression( '/Nothing except 1 allowed<\/span>\s*<a class="button button-small" href="[^"]*tab=rules">Manage</', $html );
+		$this->assertMatchesRegularExpression( '/Nothing except 1 allowed<\/span>\s*<a class="button button-small" href="[^"]*tab=rules&#038;role=\*">Manage</', $html );
 	}
 
 	/**
@@ -155,8 +157,14 @@ class Test_Overview_Tab extends WP_UnitTestCase {
 		$stored = get_option( Settings::OPTION );
 		$this->assertSame( $settings['logged_out'], $stored['logged_out'] );
 		$this->assertSame( array( 'default' => false ), $stored['roles']['editor'] );
-		$this->assertSame( array(), array_diff_key( wp_roles()->get_names(), $stored['roles'] ), 'Every role is configured now.' );
-		$this->assertSame( array( 'default' => true ), $stored['roles']['subscriber'] );
+		$this->assertSame( array( 'administrator' ), array_keys( array_diff_key( wp_roles()->get_names(), $stored['roles'] ) ), 'Every role is configured now, except the one that always has full access.' );
+		$this->assertSame(
+			array(
+				'default' => true,
+				'all'     => true,
+			),
+			$stored['roles']['subscriber']
+		);
 	}
 
 	/**
@@ -289,14 +297,14 @@ class Test_Overview_Tab extends WP_UnitTestCase {
 
 		$html = $this->render();
 
-		$this->assertMatchesRegularExpression( '/Logged-out visitors.*Everything except user accounts.*Editor.*Nothing at all/s', $html );
-		$this->assertStringContainsString( ( count( wp_roles()->get_names() ) - 1 ) . ' roles not configured yet', $html );
-		$this->assertStringContainsString( 'Administrator, Author', $html );
+		$this->assertMatchesRegularExpression( '/Logged-out visitors.*Everything except user accounts.*Administrator.*Always full access.*Editor.*Nothing at all/s', $html );
+		$this->assertStringContainsString( ( count( wp_roles()->get_names() ) - 2 ) . ' roles not configured yet', $html, 'Neither the configured role nor the administrator.' );
+		$this->assertStringContainsString( 'Author, Contributor', $html );
 		$this->assertStringContainsString( 'tab=rules">Manage a role', $html );
 		$this->assertStringContainsString( 'tab=rules&#038;role=editor">Manage', $html, 'Each configured role links to its rules.' );
 		$this->assertMatchesRegularExpression( '/dashicons-unlock" aria-hidden="true"><\/span>Everything except user accounts/', $html, 'Allowed by default: open lock.' );
 		$this->assertMatchesRegularExpression( '/dashicons-lock" aria-hidden="true"><\/span>Nothing at all/', $html, 'Blocked by default: closed lock.' );
-		$this->assertStringContainsString( 'Confirm full access for all ' . ( count( wp_roles()->get_names() ) - 1 ) . ' roles', $html );
+		$this->assertStringContainsString( 'Confirm full access for all ' . ( count( wp_roles()->get_names() ) - 2 ) . ' roles', $html );
 		$this->assertStringContainsString( "data-dra-confirm=\"Really grant full access to these user roles?\n\nThis will complete your user role configuration.\"", $html );
 		$this->assertSame( 1, substr_count( $html, 'is-warn' ), 'Only the unconfigured roles need action.' );
 	}

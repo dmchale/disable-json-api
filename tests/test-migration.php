@@ -97,7 +97,10 @@ class Test_Migration extends WP_UnitTestCase {
 					),
 				),
 				'roles'      => array(
-					'editor'        => array( 'default' => true ),
+					'editor'        => array(
+						'default' => true,
+						'all'     => true,
+					),
 					'gone_old_role' => array(
 						'default' => false,
 						'routes'  => array( '/gone-plugin/v1/thing' => true ),
@@ -158,7 +161,13 @@ class Test_Migration extends WP_UnitTestCase {
 
 		$this->assertSame( array( 'default' => false ), $migrated['logged_out'] );
 		$this->assertSame( array( 'default' => false ), $migrated['roles']['editor'] );
-		$this->assertSame( array( 'default' => true ), $migrated['roles']['author'] );
+		$this->assertSame(
+			array(
+				'default' => true,
+				'all'     => true,
+			),
+			$migrated['roles']['author']
+		);
 	}
 
 	/**

@@ -19,6 +19,7 @@ class Test_Admin extends WP_UnitTestCase {
 		parent::set_up_before_class();
 		require_once dirname( __DIR__ ) . '/includes/class-admin.php';
 		require_once dirname( __DIR__ ) . '/includes/admin/class-overview-tab.php';
+		require_once dirname( __DIR__ ) . '/includes/admin/class-rules-tab.php';
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 	}
 

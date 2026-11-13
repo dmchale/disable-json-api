@@ -21,8 +21,9 @@ final class Rule_Evaluator {
 	 * Whether one role's rules allow a route.
 	 *
 	 * Only a stored `true` allows; a missing or non-boolean value denies, so odd data fails closed.
+	 * "Allow everything" (`all` and `default` both true) allows every route and leaves the stored rules on hold.
 	 *
-	 * @param array       $rules           One role's rules: `default`, `namespaces`, `prefixes`, `routes`.
+	 * @param array       $rules           One role's rules: `default`, `all`, `namespaces`, `prefixes`, `routes`.
 	 * @param string|null $route           Route pattern core matched (Route_Matcher::match()); null if none.
 	 * @param string|null $route_namespace The route's namespace from core's record; null or '' if none.
 	 * @return bool
@@ -30,11 +31,21 @@ final class Rule_Evaluator {
 	public static function is_allowed( array $rules, $route, $route_namespace ) {
 		$value = $rules['default'] ?? null;
 
-		if ( null !== $route ) {
+		if ( null !== $route && ! self::allows_everything( $rules ) ) {
 			$value = self::most_specific( $rules, $route, (string) $route_namespace ) ?? $value;
 		}
 
 		return true === $value;
+	}
+
+	/**
+	 * Whether one role's rules are "Allow everything": its other rules are kept but on hold.
+	 *
+	 * @param mixed $rules One role's rules.
+	 * @return bool
+	 */
+	public static function allows_everything( $rules ) {
+		return is_array( $rules ) && true === ( $rules['all'] ?? null ) && true === ( $rules['default'] ?? null );
 	}
 
 	/**

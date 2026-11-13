@@ -200,6 +200,25 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Anyone who can change the settings always gets full access, whatever the administrator role's rules say.
+	 */
+	public function test_settings_managers_allowed() {
+		$this->check_all();
+		$settings                           = Settings::defaults();
+		$settings['roles']['administrator'] = array( 'default' => false );
+		$settings['roles']['editor']        = array( 'default' => false );
+		update_option( Settings::OPTION, $settings );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( 200, $this->get( '/wp/v2/posts' )->get_status() );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertDenied( $this->get( '/wp/v2/posts' ), 403 );
+		wp_get_current_user()->add_cap( 'manage_options' );
+		$this->assertSame( 200, $this->get( '/wp/v2/posts' )->get_status() );
+	}
+
+	/**
 	 * The bypass filter lets a dispatch through unchecked.
 	 */
 	public function test_bypass_allows() {
