@@ -241,7 +241,6 @@ final class Rules_Tab {
 						?>
 					</p>
 				<?php endif; ?>
-				<p class="dra-buttons"><button type="submit" class="button button-primary"><?php esc_html_e( 'Save changes', 'disable-json-api' ); ?></button></p>
 			</div>
 
 			<?php // Without JavaScript the bar always shows; admin.js hides it until something changes and lists the changes. ?>

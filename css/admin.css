@@ -258,7 +258,7 @@
 	display: block;
 }
 
-/* "Allow everything" swaps the rule tools and save bar for one panel. */
+/* "Allow everything" swaps the rule tools for one panel; the save bar stays. */
 .dra-allowall {
 	display: none;
 	margin: 0 0 16px;
@@ -280,7 +280,7 @@
 	display: block;
 }
 
-.dra-rules:has(#dra-d-all:checked) .dra-savebar,
+/* The bar is the only Save on the tab, so it hides only when there's nothing to save. */
 .dra-rules.dra-js .dra-savebar:not(.is-dirty) {
 	display: none;
 }
@@ -295,7 +295,9 @@
 	bottom: 0;
 	inset-inline: 160px 0;
 	z-index: 100;
-	padding: 10px 20px;
+	/* Start edge matches the page content (20px #wpcontent padding + 2px .wrap margin). */
+	padding-block: 10px;
+	padding-inline: 22px 20px;
 	background: #fff;
 	border-top: 1px solid #c3c4c7;
 	box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.06);
@@ -305,7 +307,9 @@
 	inset-inline-start: 36px;
 }
 
+/* The bar spans the window, but its contents line up with the boxes above. */
 .dra-bar {
+	max-width: 1180px;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px 12px;
@@ -349,6 +353,24 @@
 	justify-content: space-between;
 	padding: 5px 0;
 	border-bottom: 1px solid #f0f0f1;
+}
+
+/* Old and new values, coloured like WordPress's revisions screen; the strikethrough carries it without colour. */
+.dra-pending del,
+.dra-pending ins {
+	padding: 0 3px;
+	border-radius: 2px;
+}
+
+.dra-pending del {
+	color: #8a2424;
+	background: #fcf0f1;
+}
+
+.dra-pending ins {
+	text-decoration: none;
+	color: #005c12;
+	background: #edfaef;
 }
 
 .dra-pending .dra-more {

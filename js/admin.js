@@ -87,9 +87,15 @@
 		found.slice( 0, shown ).forEach( function ( change ) {
 			var item = document.createElement( 'li' );
 			var text = document.createElement( 'span' );
+			var name = document.createElement( 'strong' );
+			var was = document.createElement( 'del' );
+			var now = document.createElement( 'ins' );
 			var undo = document.createElement( 'button' );
-			text.textContent = change.set.getAttribute( 'data-dra-change' ) + ' · ' +
-				( labelText( change.was ) || change.set.getAttribute( 'data-dra-none' ) ) + ' → ' + labelText( change.now );
+			// Like a revision diff: old struck through in red, new in green. Old/new, not bad/good.
+			name.textContent = change.set.getAttribute( 'data-dra-change' );
+			was.textContent = labelText( change.was ) || change.set.getAttribute( 'data-dra-none' );
+			now.textContent = labelText( change.now );
+			text.append( name, ' · ', was, ' → ', now );
 			undo.type = 'button';
 			undo.className = 'button-link';
 			undo.textContent = i18n.__( 'Undo', 'disable-json-api' );

@@ -241,6 +241,7 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Logged-out visitors can reach every endpoint', $html );
 		$this->assertStringContainsString( 'Your 1 rule for Logged-out visitors is kept', $html );
 		$this->assertStringContainsString( 'Nothing is blocked for logged-out visitors. <strong>Not recommended for public sites.</strong>', $html );
+		$this->assertSame( 1, substr_count( $html, '>Save changes</button>' ), 'The save bar is the only Save.' );
 		$this->assertSame( 'Everything', Overview_Tab::reach( $settings['logged_out'] )['text'] );
 	}
 }
