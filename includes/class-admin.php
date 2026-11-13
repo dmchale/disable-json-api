@@ -23,6 +23,11 @@ final class Admin {
 	const CAPABILITY = 'manage_options';
 
 	/**
+	 * Query arg naming the message to show after a form handler redirects back.
+	 */
+	const NOTICE = 'dra_notice';
+
+	/**
 	 * The page's hook suffix, once added.
 	 *
 	 * @var string|false
@@ -38,7 +43,52 @@ final class Admin {
 		add_action( 'admin_menu', array( self::class, 'add_page' ) );
 		add_filter( "plugin_action_links_{$basename}", array( self::class, 'action_links' ) );
 		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue' ) );
+		add_filter( 'removable_query_args', array( self::class, 'removable_query_args' ) );
 		Overview_Tab::register();
+	}
+
+	/**
+	 * Lets WordPress drop the message key from the address bar, so a reload or bookmark doesn't show it again.
+	 *
+	 * @param string[] $args Query args WordPress removes after the page loads.
+	 * @return string[]
+	 */
+	public static function removable_query_args( $args ) {
+		$args[] = self::NOTICE;
+		return $args;
+	}
+
+	/**
+	 * Sends a form handler back to the page with a message key, and stops.
+	 *
+	 * @param string $notice Key of one of the tab's messages.
+	 * @param string $tab    Tab slug, or '' for the landing tab.
+	 */
+	public static function redirect( $notice, $tab = '' ) {
+		wp_safe_redirect( add_query_arg( self::NOTICE, $notice, self::url( $tab ) ) );
+		exit;
+	}
+
+	/**
+	 * Prints the message the redirect asked for, if it's one of the tab's own; anything else shows nothing.
+	 * Messages are fixed texts chosen by key, never text from the URL (status text is chosen).
+	 *
+	 * @param array $notices The tab's messages: key => array( text, type ), type as for wp_admin_notice().
+	 */
+	public static function notice( array $notices ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only picks one of our fixed messages.
+		$key = isset( $_GET[ self::NOTICE ] ) ? sanitize_key( wp_unslash( $_GET[ self::NOTICE ] ) ) : '';
+		if ( ! isset( $notices[ $key ] ) ) {
+			return;
+		}
+		// WordPress moves notices up under the page title.
+		wp_admin_notice(
+			$notices[ $key ][0],
+			array(
+				'type'        => $notices[ $key ][1],
+				'dismissible' => true,
+			)
+		);
 	}
 
 	/**

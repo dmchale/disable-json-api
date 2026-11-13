@@ -64,6 +64,13 @@ class Test_Admin extends WP_UnitTestCase {
 	}
 
 	/**
+	 * WordPress drops the message key from the address bar once the page loads.
+	 */
+	public function test_notice_key_is_removable() {
+		$this->assertContains( 'dra_notice', Admin::removable_query_args( array( 'updated' ) ) );
+	}
+
+	/**
 	 * The Settings link comes first in the plugin's row.
 	 */
 	public function test_settings_link_first() {

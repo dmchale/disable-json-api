@@ -26,7 +26,7 @@ class Test_Overview_Tab extends WP_UnitTestCase {
 	 * Clears request data.
 	 */
 	public function tear_down() {
-		unset( $_REQUEST['_wpnonce'], $_GET['dra_saved'] );
+		unset( $_REQUEST['_wpnonce'], $_GET['dra_notice'] );
 		parent::tear_down();
 	}
 
@@ -86,7 +86,7 @@ class Test_Overview_Tab extends WP_UnitTestCase {
 		} catch ( WPDieException $e ) {
 			$this->fail( 'Admin with a valid nonce was refused.' );
 		} catch ( Exception $e ) {
-			$this->assertStringContainsString( 'page=disable_rest_api_settings&dra_saved=1', $e->getMessage() );
+			$this->assertStringContainsString( 'page=disable_rest_api_settings&dra_notice=full-access-kept', $e->getMessage() );
 		}
 		$this->assertArrayHasKey( 'subscriber', get_option( Settings::OPTION )['roles'] );
 	}
@@ -107,11 +107,14 @@ class Test_Overview_Tab extends WP_UnitTestCase {
 	}
 
 	/**
-	 * After saving, the tab shows the success message.
+	 * The redirect's key picks one of the tab's fixed messages; an unknown key shows none.
 	 */
-	public function test_saved_message() {
-		$_GET['dra_saved'] = '1';
+	public function test_notice_by_key() {
+		$_GET['dra_notice'] = 'full-access-kept';
 		$this->assertStringContainsString( 'Saved. Those roles keep full access.', $this->render() );
+
+		$_GET['dra_notice'] = 'made-up';
+		$this->assertStringNotContainsString( 'notice', $this->render() );
 	}
 
 	/**

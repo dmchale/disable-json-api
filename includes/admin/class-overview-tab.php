@@ -38,8 +38,18 @@ final class Overview_Tab {
 		}
 
 		self::keep_full_access();
-		wp_safe_redirect( add_query_arg( 'dra_saved', '1', Admin::url() ) );
-		exit;
+		Admin::redirect( 'full-access-kept' );
+	}
+
+	/**
+	 * Messages a form handler can ask for after redirecting back (Admin::notice()).
+	 *
+	 * @return array Key => array( text, type ).
+	 */
+	public static function notices() {
+		return array(
+			'full-access-kept' => array( __( 'Saved. Those roles keep full access.', 'disable-json-api' ), 'success' ),
+		);
 	}
 
 	/**
@@ -63,17 +73,7 @@ final class Overview_Tab {
 	 * Prints the tab: who can reach the API, one fixed text per row.
 	 */
 	public static function render() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only shows a message after our own redirect.
-		if ( isset( $_GET['dra_saved'] ) ) {
-			// WordPress moves notices up under the page title.
-			wp_admin_notice(
-				__( 'Saved. Those roles keep full access.', 'disable-json-api' ),
-				array(
-					'type'        => 'success',
-					'dismissible' => true,
-				)
-			);
-		}
+		Admin::notice( self::notices() );
 
 		$settings = Settings::load();
 		$roles    = $settings['roles'] ?? null;
