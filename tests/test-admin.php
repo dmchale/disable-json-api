@@ -43,7 +43,7 @@ class Test_Admin extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The stylesheet loads on this page only.
+	 * The stylesheet and script load on this page only.
 	 */
 	public function test_stylesheet_only_on_this_page() {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
@@ -51,8 +51,10 @@ class Test_Admin extends WP_UnitTestCase {
 
 		Admin::enqueue( 'index.php' );
 		$this->assertFalse( wp_style_is( 'disable-rest-api-admin' ) );
+		$this->assertFalse( wp_script_is( 'disable-rest-api-admin' ) );
 		Admin::enqueue( $hook );
 		$this->assertTrue( wp_style_is( 'disable-rest-api-admin' ) );
+		$this->assertTrue( wp_script_is( 'disable-rest-api-admin' ) );
 	}
 
 	/**

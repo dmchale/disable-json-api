@@ -108,7 +108,7 @@ final class Admin {
 	}
 
 	/**
-	 * Loads the admin stylesheet on this page only.
+	 * Loads the admin stylesheet and script on this page only.
 	 *
 	 * @param string $hook_suffix The current admin page.
 	 */
@@ -117,6 +117,7 @@ final class Admin {
 			return;
 		}
 		wp_enqueue_style( 'disable-rest-api-admin', plugins_url( 'css/admin.css', __DIR__ ), array(), VERSION );
+		wp_enqueue_script( 'disable-rest-api-admin', plugins_url( 'js/admin.js', __DIR__ ), array(), VERSION, array( 'in_footer' => true ) );
 	}
 
 	/**

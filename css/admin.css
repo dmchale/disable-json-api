@@ -23,9 +23,9 @@
 
 .dra-row {
 	display: grid;
-	grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto;
+	grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
 	gap: 16px;
-	align-items: center;
+	align-items: start;
 	padding: 12px;
 	border-top: 1px solid #f0f0f1;
 }
@@ -37,6 +37,14 @@
 .dra-who {
 	font-weight: 600;
 	color: #1d2327;
+}
+
+/* A status with a small button beside it, on one line to keep rows short. */
+.dra-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 12px;
 }
 
 .dra-state {
@@ -57,20 +65,79 @@
 	color: #646970;
 }
 
+/* A row's buttons sit right under its text, so they stay next to what they change. */
 .dra-actions {
 	display: flex;
 	flex-wrap: wrap;
-	justify-content: flex-end;
 	gap: 8px;
+	margin-top: 10px;
+}
+
+/* Quick setup form, opened in place of a row's buttons by its Change link. */
+.dra-setup {
+	max-width: 640px;
+	margin: 10px 0 0;
+	padding: 12px;
+	background: #f6f7f7;
+	border: 1px solid #c3c4c7;
+}
+
+.dra-setup legend {
+	margin-bottom: 10px;
+	font-size: 14px;
+	font-weight: 600;
+	color: #1d2327;
+}
+
+.dra-opt {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	margin-bottom: 8px;
+	padding: 10px 12px;
+	background: #fff;
+	border: 1px solid #dcdcde;
+	cursor: pointer;
+}
+
+.dra-opt input {
+	margin: 2px 0 0;
+}
+
+.dra-opt:has(input:checked) {
+	background: #f0f6fc;
+	border-color: #2271b1;
+}
+
+.dra-tag {
+	display: inline-block;
+	margin-left: 6px;
+	padding: 0 6px;
+	border-radius: 2px;
+	background: #2271b1;
+	color: #fff;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+/* A choice with a real downside: amber, as for anything that needs the admin's attention. */
+.dra-caution {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-weight: 600;
+	color: #996800;
+}
+
+.dra-buttons {
+	display: flex;
+	gap: 8px;
+	margin: 12px 0 0;
 }
 
 @media screen and (max-width: 782px) {
 	.dra-row {
 		grid-template-columns: minmax(0, 1fr);
 		gap: 8px;
-	}
-
-	.dra-actions {
-		justify-content: flex-start;
 	}
 }

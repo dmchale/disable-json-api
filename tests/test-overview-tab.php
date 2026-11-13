@@ -26,8 +26,120 @@ class Test_Overview_Tab extends WP_UnitTestCase {
 	 * Clears request data.
 	 */
 	public function tear_down() {
-		unset( $_REQUEST['_wpnonce'], $_GET['dra_notice'] );
+		unset( $_REQUEST['_wpnonce'], $_GET['dra_notice'], $_GET['change'], $_POST['preset'] );
 		parent::tear_down();
+	}
+
+	/**
+	 * Runs a form handler as an admin with a valid nonce and returns where it redirected.
+	 *
+	 * @param callable $handler     Handler to run.
+	 * @param string   $nonce_action Nonce action it checks.
+	 * @return string
+	 * @throws WPDieException When the handler refuses the request.
+	 */
+	private function post_as_admin( $handler, $nonce_action ) {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$_REQUEST['_wpnonce'] = wp_create_nonce( $nonce_action );
+		add_filter(
+			'wp_redirect',
+			function ( $location ) {
+				throw new Exception( $location ); // Stops before the handler's exit.
+			}
+		);
+		try {
+			$handler();
+		} catch ( WPDieException $e ) {
+			throw $e;
+		} catch ( Exception $e ) {
+			return $e->getMessage();
+		}
+		$this->fail( 'Expected a redirect.' );
+	}
+
+	/**
+	 * A preset replaces the logged-out rules (custom ones included) and leaves roles alone.
+	 */
+	public function test_visitor_preset_saves() {
+		$settings                    = Settings::defaults();
+		$settings['logged_out']      = array(
+			'default' => false,
+			'routes'  => array( '/' => true ),
+		);
+		$settings['roles']['editor'] = array( 'default' => false );
+		update_option( Settings::OPTION, $settings );
+
+		$_POST['preset'] = 'users';
+		$location        = $this->post_as_admin( array( Overview_Tab::class, 'handle_visitor_preset' ), Overview_Tab::VISITOR_PRESET );
+
+		$this->assertStringContainsString( 'dra_notice=visitors-saved', $location );
+		$stored = get_option( Settings::OPTION );
+		$this->assertSame( Settings::defaults()['logged_out'], $stored['logged_out'] );
+		$this->assertSame( $settings['roles'], $stored['roles'] );
+
+		$_POST['preset'] = 'none';
+		$this->post_as_admin( array( Overview_Tab::class, 'handle_visitor_preset' ), Overview_Tab::VISITOR_PRESET );
+		$this->assertSame( array( 'default' => false ), get_option( Settings::OPTION )['logged_out'] );
+	}
+
+	/**
+	 * An unknown preset or a missing nonce saves nothing.
+	 */
+	public function test_visitor_preset_refuses_bad_requests() {
+		update_option( Settings::OPTION, Settings::defaults() );
+
+		$_POST['preset'] = 'everything';
+		try {
+			$this->post_as_admin( array( Overview_Tab::class, 'handle_visitor_preset' ), Overview_Tab::VISITOR_PRESET );
+			$this->fail( 'An unknown preset was accepted.' );
+		} catch ( WPDieException $e ) {
+			$this->assertSame( Settings::defaults(), get_option( Settings::OPTION ) );
+		}
+
+		$_POST['preset'] = 'none';
+		try {
+			$this->post_as_admin( array( Overview_Tab::class, 'handle_visitor_preset' ), 'some_other_action' );
+			$this->fail( 'A bad nonce was accepted.' );
+		} catch ( WPDieException $e ) {
+			$this->assertSame( Settings::defaults(), get_option( Settings::OPTION ) );
+		}
+	}
+
+	/**
+	 * Change opens the form with the current preset picked, and hides while it's open.
+	 */
+	public function test_visitor_preset_form() {
+		update_option( Settings::OPTION, Settings::defaults() );
+		$this->assertStringContainsString( 'change=visitors', $this->render() );
+		$this->assertStringNotContainsString( 'id="dra-visitors"', $this->render() );
+
+		$_GET['change'] = 'visitors';
+		$html           = $this->render();
+		$this->assertMatchesRegularExpression( '/value="users" required\s+checked/', $html );
+		$this->assertStringNotContainsString( 'change=visitors', $html, 'The Change link hides while the form is open.' );
+	}
+
+	/**
+	 * Presets are offered only when switching loses nothing; custom rules get Manage instead.
+	 */
+	public function test_visitors_change_or_manage() {
+		$_GET['change'] = 'visitors';
+
+		$settings               = Settings::defaults();
+		$settings['logged_out'] = array( 'default' => true ); // "Everything": no rules to lose.
+		update_option( Settings::OPTION, $settings );
+		$html = $this->render();
+		$this->assertStringContainsString( 'id="dra-visitors"', $html );
+		$this->assertStringNotContainsString( 'checked', $html, 'Neither preset matches, so none is picked.' );
+
+		$settings['logged_out'] = array(
+			'default' => false,
+			'routes'  => array( '/' => true ),
+		);
+		update_option( Settings::OPTION, $settings );
+		$html = $this->render();
+		$this->assertStringNotContainsString( 'id="dra-visitors"', $html, 'Custom rules never get the presets, even when asked.' );
+		$this->assertMatchesRegularExpression( '/Nothing except 1 allowed<\/span>\s*<a class="button button-small" href="[^"]*tab=rules">Manage</', $html );
 	}
 
 	/**
@@ -181,7 +293,11 @@ class Test_Overview_Tab extends WP_UnitTestCase {
 		$this->assertStringContainsString( ( count( wp_roles()->get_names() ) - 1 ) . ' roles not configured yet', $html );
 		$this->assertStringContainsString( 'Administrator, Author', $html );
 		$this->assertStringContainsString( 'tab=rules">Manage a role', $html );
-		$this->assertStringContainsString( 'Keep full access for all ' . ( count( wp_roles()->get_names() ) - 1 ) . ' roles', $html );
+		$this->assertStringContainsString( 'tab=rules&#038;role=editor">Manage', $html, 'Each configured role links to its rules.' );
+		$this->assertMatchesRegularExpression( '/dashicons-unlock" aria-hidden="true"><\/span>Everything except user accounts/', $html, 'Allowed by default: open lock.' );
+		$this->assertMatchesRegularExpression( '/dashicons-lock" aria-hidden="true"><\/span>Nothing at all/', $html, 'Blocked by default: closed lock.' );
+		$this->assertStringContainsString( 'Confirm full access for all ' . ( count( wp_roles()->get_names() ) - 1 ) . ' roles', $html );
+		$this->assertStringContainsString( "data-dra-confirm=\"Really grant full access to these user roles?\n\nThis will complete your user role configuration.\"", $html );
 		$this->assertSame( 1, substr_count( $html, 'is-warn' ), 'Only the unconfigured roles need action.' );
 	}
 

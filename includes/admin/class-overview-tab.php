@@ -22,10 +22,50 @@ final class Overview_Tab {
 	const KEEP_FULL_ACCESS = 'disable_rest_api_keep_full_access';
 
 	/**
+	 * Form action (and nonce action) for the logged-out visitors presets.
+	 */
+	const VISITOR_PRESET = 'disable_rest_api_visitor_preset';
+
+	/**
 	 * Adds the tab's form handlers.
 	 */
 	public static function register() {
 		add_action( 'admin_post_' . self::KEEP_FULL_ACCESS, array( self::class, 'handle_keep_full_access' ) );
+		add_action( 'admin_post_' . self::VISITOR_PRESET, array( self::class, 'handle_visitor_preset' ) );
+	}
+
+	/**
+	 * The quick choices for logged-out visitors, key => their rules (Overview: quick setup).
+	 *
+	 * @return array
+	 */
+	public static function visitor_presets() {
+		return array(
+			'users' => Settings::defaults()['logged_out'],
+			'none'  => Settings::strict_defaults()['logged_out'],
+		);
+	}
+
+	/**
+	 * Handles the visitors preset form POST: replaces the logged-out rules with the chosen preset.
+	 */
+	public static function handle_visitor_preset() {
+		check_admin_referer( self::VISITOR_PRESET );
+		if ( ! current_user_can( Admin::CAPABILITY ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to change these settings.', 'disable-json-api' ), 403 );
+		}
+		$presets = self::visitor_presets();
+		$preset  = isset( $_POST['preset'] ) ? sanitize_key( wp_unslash( $_POST['preset'] ) ) : '';
+		if ( ! isset( $presets[ $preset ] ) ) {
+			wp_die( esc_html__( 'Choose one of the options.', 'disable-json-api' ), 400 );
+		}
+
+		$settings               = Settings::load();
+		$settings['logged_out'] = $presets[ $preset ];
+		// The form is only offered when this loses nothing (a preset or "Everything"); custom rules go to the Rules tab.
+		// shortcut: no History entry yet; record one here when revisions land (6.6).
+		update_option( Settings::OPTION, $settings, true );
+		Admin::redirect( 'visitors-saved' );
 	}
 
 	/**
@@ -49,6 +89,7 @@ final class Overview_Tab {
 	public static function notices() {
 		return array(
 			'full-access-kept' => array( __( 'Saved. Those roles keep full access.', 'disable-json-api' ), 'success' ),
+			'visitors-saved'   => array( __( 'Saved the setting for logged-out visitors.', 'disable-json-api' ), 'success' ),
 		);
 	}
 
@@ -79,23 +120,50 @@ final class Overview_Tab {
 		$roles    = $settings['roles'] ?? null;
 		$names    = array_map( 'translate_user_role', wp_roles()->get_names() );
 		$visitors = self::reach( $settings['logged_out'] ?? null );
-		// Status colour only means "needs your action": letting visitors reach everything turns the plugin off for them.
-		$visitors['warn'] = $visitors['open'];
-		$rows             = array( __( 'Logged-out visitors', 'disable-json-api' ) => $visitors );
+		// Presets only replace rules when that loses nothing: a preset or "Everything". Custom rules get Manage instead.
+		$presets = '' !== $visitors['preset'] || $visitors['open'];
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only opens the form; saving is checked.
+		$changing = $presets && isset( $_GET['change'] ) && 'visitors' === $_GET['change'];
+		$rows     = array();
 		// shortcut: a malformed roles list (hand-edited) shows no role rows at all; Access denies every role then.
 		$roles = is_array( $roles ) ? $roles : array();
 		foreach ( array_intersect_key( $names, $roles ) as $slug => $name ) {
-			$rows[ $name ] = self::reach( $roles[ $slug ] );
+			$rows[ $slug ] = array( $name, self::reach( $roles[ $slug ] ) );
 		}
 		$unmanaged = is_array( $settings['roles'] ?? null ) ? array_values( array_diff_key( $names, $roles ) ) : array();
 		?>
 		<section class="dra-box" aria-labelledby="dra-who">
 			<div class="dra-box-h"><h2 id="dra-who"><?php esc_html_e( 'Who can reach your REST API', 'disable-json-api' ); ?></h2></div>
-			<?php foreach ( $rows as $who => $reach ) : ?>
+			<div class="dra-row">
+				<div class="dra-who"><?php esc_html_e( 'Logged-out visitors', 'disable-json-api' ); ?></div>
+				<div>
+					<div class="dra-line">
+						<?php
+						// Status colour only means "needs your action": letting visitors reach everything turns the plugin off for them.
+						self::state( $visitors['text'], $visitors['allow'], $visitors['open'] );
+						?>
+						<?php if ( ! $presets ) : ?>
+							<a class="button button-small" href="<?php echo esc_url( Admin::url( 'rules' ) ); ?>"><?php esc_html_e( 'Manage', 'disable-json-api' ); ?></a>
+						<?php elseif ( ! $changing ) : ?>
+							<a class="button button-small" href="<?php echo esc_url( add_query_arg( 'change', 'visitors', Admin::url() ) . '#dra-visitors' ); ?>"><?php esc_html_e( 'Change', 'disable-json-api' ); ?></a>
+						<?php endif; ?>
+					</div>
+					<p class="dra-desc"><?php echo esc_html( $visitors['desc'] ); ?></p>
+					<?php
+					if ( $changing ) {
+						self::render_visitor_presets( $visitors['preset'] );
+					}
+					?>
+				</div>
+			</div>
+			<?php foreach ( $rows as $slug => list( $who, $reach ) ) : ?>
 				<div class="dra-row">
 					<div class="dra-who"><?php echo esc_html( $who ); ?></div>
 					<div>
-						<?php self::state( $reach['text'], $reach['open'], ! empty( $reach['warn'] ) ); ?>
+						<div class="dra-line">
+							<?php self::state( $reach['text'], $reach['allow'], false ); ?>
+							<a class="button button-small" href="<?php echo esc_url( add_query_arg( 'role', $slug, Admin::url( 'rules' ) ) ); ?>"><?php esc_html_e( 'Manage', 'disable-json-api' ); ?></a>
+						</div>
 						<p class="dra-desc"><?php echo esc_html( $reach['desc'] ); ?></p>
 					</div>
 				</div>
@@ -111,19 +179,20 @@ final class Overview_Tab {
 					<div>
 						<?php self::state( __( 'Full access for now', 'disable-json-api' ), true, true ); ?>
 						<p class="dra-desc"><?php echo esc_html( wp_sprintf( '%l', $unmanaged ) ); ?></p>
-					</div>
-					<div class="dra-actions">
-						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-							<input type="hidden" name="action" value="<?php echo esc_attr( self::KEEP_FULL_ACCESS ); ?>">
-							<?php wp_nonce_field( self::KEEP_FULL_ACCESS ); ?>
-							<button type="submit" class="button">
-								<?php
-								/* translators: %s: number of roles */
-								echo esc_html( sprintf( _n( 'Keep full access for %s role', 'Keep full access for all %s roles', count( $unmanaged ), 'disable-json-api' ), number_format_i18n( count( $unmanaged ) ) ) );
-								?>
-							</button>
-						</form>
-						<a class="button" href="<?php echo esc_url( Admin::url( 'rules' ) ); ?>"><?php esc_html_e( 'Manage a role', 'disable-json-api' ); ?></a>
+						<div class="dra-actions">
+							<?php $confirm = __( 'Really grant full access to these user roles?', 'disable-json-api' ) . "\n\n" . __( 'This will complete your user role configuration.', 'disable-json-api' ); ?>
+							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-dra-confirm="<?php echo esc_attr( $confirm ); ?>">
+								<input type="hidden" name="action" value="<?php echo esc_attr( self::KEEP_FULL_ACCESS ); ?>">
+								<?php wp_nonce_field( self::KEEP_FULL_ACCESS ); ?>
+								<button type="submit" class="button">
+									<?php
+									/* translators: %s: number of roles */
+									echo esc_html( sprintf( _n( 'Confirm full access for %s role', 'Confirm full access for all %s roles', count( $unmanaged ), 'disable-json-api' ), number_format_i18n( count( $unmanaged ) ) ) );
+									?>
+								</button>
+							</form>
+							<a class="button" href="<?php echo esc_url( Admin::url( 'rules' ) ); ?>"><?php esc_html_e( 'Manage a role', 'disable-json-api' ); ?></a>
+						</div>
 					</div>
 				</div>
 			<?php endif; ?>
@@ -132,11 +201,59 @@ final class Overview_Tab {
 	}
 
 	/**
-	 * Prints a status with its lock icon. The icon shows the shape (open when nothing is blocked); the
-	 * colour only means "needs your action", never "secure" (status colour).
+	 * Prints the visitors preset form, opened by the row's Change link. A page load rather than
+	 * JavaScript, so it works without JS (admin UI transport).
+	 *
+	 * @param string $current The preset the current rules match, or '' for "Everything" (nothing picked).
+	 */
+	private static function render_visitor_presets( $current ) {
+		?>
+		<form id="dra-visitors" class="dra-setup" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<input type="hidden" name="action" value="<?php echo esc_attr( self::VISITOR_PRESET ); ?>">
+			<?php wp_nonce_field( self::VISITOR_PRESET ); ?>
+			<fieldset>
+				<legend><?php esc_html_e( 'What can logged-out visitors reach?', 'disable-json-api' ); ?></legend>
+				<label class="dra-opt">
+					<input type="radio" name="preset" value="users" required <?php checked( 'users', $current ); ?>>
+					<span>
+						<b><?php esc_html_e( 'Everything except user accounts', 'disable-json-api' ); ?></b>
+						<span class="dra-tag"><?php esc_html_e( 'Recommended', 'disable-json-api' ); ?></span><br>
+						<span class="dra-desc"><?php esc_html_e( 'Blocks logged-out visitors from listing your usernames. Everything else stays reachable.', 'disable-json-api' ); ?></span>
+					</span>
+				</label>
+				<label class="dra-opt">
+					<input type="radio" name="preset" value="none" required <?php checked( 'none', $current ); ?>>
+					<span>
+						<b><?php esc_html_e( 'Nothing at all', 'disable-json-api' ); ?></b><br>
+						<span class="dra-caution"><?php esc_html_e( 'The most private option: use with caution', 'disable-json-api' ); ?><span class="dashicons dashicons-warning" aria-hidden="true"></span></span><br>
+						<span class="dra-desc"><?php esc_html_e( 'Form submissions, cart checkouts, and other features that use the REST API may stop working.', 'disable-json-api' ); ?></span>
+					</span>
+				</label>
+			</fieldset>
+			<p class="dra-desc">
+				<?php
+				printf(
+					/* translators: %s: link to the Rules tab */
+					esc_html__( 'Or set exactly what\'s allowed on the %s.', 'disable-json-api' ),
+					'<a href="' . esc_url( Admin::url( 'rules' ) ) . '">' . esc_html__( 'Rules tab', 'disable-json-api' ) . '</a>'
+				);
+				?>
+			</p>
+			<p class="dra-buttons">
+				<button type="submit" class="button button-primary"><?php esc_html_e( 'Save', 'disable-json-api' ); ?></button>
+				<a class="button" href="<?php echo esc_url( Admin::url() ); ?>"><?php esc_html_e( 'Cancel', 'disable-json-api' ); ?></a>
+			</p>
+		</form>
+		<?php
+	}
+
+	/**
+	 * Prints a status with its lock icon. The icon shows the default (open when endpoints are allowed
+	 * unless blocked, closed when blocked unless allowed); the colour only means "needs your action",
+	 * never "secure" (status colour).
 	 *
 	 * @param string $text Status text.
-	 * @param bool   $open Whether everything gets through.
+	 * @param bool   $open Whether the default allows.
 	 * @param bool   $warn Whether the admin should act on it.
 	 */
 	private static function state( $text, $open, $warn ) {
@@ -154,7 +271,8 @@ final class Overview_Tab {
 	 * a rule matching the default changes nothing, so it isn't counted.
 	 *
 	 * @param mixed $rules One role's rules.
-	 * @return array `text`, its explanation `desc`, and `open` when nothing is blocked.
+	 * @return array `text`, its explanation `desc`, `open` when nothing is blocked, `allow` when the
+	 *               default allows, and the visitors `preset` these rules match ('' if none).
 	 */
 	public static function reach( $rules ) {
 		$rules = is_array( $rules ) ? $rules : array();
@@ -165,12 +283,14 @@ final class Overview_Tab {
 				$count += (int) ( ( true === $value ) !== $allow );
 			}
 		}
-		$n = number_format_i18n( $count );
+		$n      = number_format_i18n( $count );
+		$preset = '';
 
 		// The fresh-install default: the user endpoints are the one thing blocked.
 		if ( $allow && 1 === $count && false === ( $rules['prefixes']['/wp/v2/users'] ?? null ) ) {
-			$text = __( 'Everything except user accounts', 'disable-json-api' );
-			$desc = __( 'The endpoints that list usernames are blocked. Everything else keeps working.', 'disable-json-api' );
+			$text   = __( 'Everything except user accounts', 'disable-json-api' );
+			$desc   = __( 'The endpoints that list usernames are blocked. Everything else keeps working.', 'disable-json-api' );
+			$preset = 'users';
 		} elseif ( $allow && ! $count ) {
 			$text = __( 'Everything', 'disable-json-api' );
 			$desc = __( 'Nothing is blocked.', 'disable-json-api' );
@@ -179,8 +299,9 @@ final class Overview_Tab {
 			$text = sprintf( _n( 'Everything except %s blocked', 'Everything except %s blocked', $count, 'disable-json-api' ), $n );
 			$desc = __( 'New endpoints are allowed until you block them.', 'disable-json-api' );
 		} elseif ( ! $count ) {
-			$text = __( 'Nothing at all', 'disable-json-api' );
-			$desc = __( 'Every endpoint is blocked.', 'disable-json-api' );
+			$text   = __( 'Nothing at all', 'disable-json-api' );
+			$desc   = __( 'Every endpoint is blocked.', 'disable-json-api' );
+			$preset = 'none';
 		} else {
 			/* translators: %s: number of allowing rules */
 			$text = sprintf( _n( 'Nothing except %s allowed', 'Nothing except %s allowed', $count, 'disable-json-api' ), $n );
@@ -188,9 +309,11 @@ final class Overview_Tab {
 		}
 
 		return array(
-			'text' => $text,
-			'desc' => $desc,
-			'open' => $allow && ! $count,
+			'text'   => $text,
+			'desc'   => $desc,
+			'open'   => $allow && ! $count,
+			'allow'  => $allow,
+			'preset' => $preset,
 		);
 	}
 }
