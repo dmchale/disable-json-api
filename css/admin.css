@@ -694,3 +694,50 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 }
+
+/* Denied tab. The lists are core list tables; these only add what core doesn't have. */
+.dra-intro {
+	padding: 10px 12px;
+}
+
+.dra-intro p {
+	margin: 0;
+}
+
+.dra-intro .dra-desc {
+	margin-top: 4px;
+}
+
+.dra-scroll,
+.dra-wrap .tablenav {
+	max-width: 1180px;
+}
+
+.dra-scroll {
+	overflow-x: auto;
+	margin-top: 10px;
+}
+
+.dra-denied {
+	min-width: 640px;
+}
+
+.dra-denied .dra-num {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.dra-denied th.dra-num a {
+	justify-content: flex-end;
+}
+
+/* Blocked by a default rather than a rule the admin set: possibly real breakage. */
+.dra-reason.is-default {
+	color: #996800;
+	font-weight: 600;
+}
+
+.dra-noroute {
+	color: #646970;
+	font-style: italic;
+}

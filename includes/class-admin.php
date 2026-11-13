@@ -241,6 +241,8 @@ final class Admin {
 				<?php Overview_Tab::render(); ?>
 			<?php elseif ( 'rules' === $current ) : ?>
 				<?php Rules_Tab::render(); ?>
+			<?php elseif ( 'denied' === $current ) : ?>
+				<?php Denied_Tab::render(); ?>
 			<?php else : ?>
 				<h2><?php echo esc_html( $tabs[ $current ] ); ?></h2>
 				<p><?php esc_html_e( 'This tab is not built yet.', 'disable-json-api' ); ?></p>

@@ -69,8 +69,7 @@ final class Denied_Log {
 
 		sort( $roles );
 		$key = ( $signed_in ? 'signed-in:' . implode( ',', $roles ) : self::LOGGED_OUT ) . ' ' . $route;
-		$log = get_option( self::OPTION, array() );
-		$log = is_array( $log ) ? array_filter( $log, 'is_array' ) : array();
+		$log = self::entries();
 
 		if ( isset( $log[ $key ] ) ) {
 			if ( 'normal' === $level && $now - (int) ( $log[ $key ]['last'] ?? 0 ) < self::THROTTLE ) {
@@ -96,6 +95,16 @@ final class Denied_Log {
 		$log[ $key ]      = $entry;
 
 		update_option( self::OPTION, $log, false );
+	}
+
+	/**
+	 * The stored entries, key => entry; anything malformed is left out.
+	 *
+	 * @return array
+	 */
+	public static function entries() {
+		$log = get_option( self::OPTION, array() );
+		return is_array( $log ) ? array_filter( $log, 'is_array' ) : array();
 	}
 
 	/**

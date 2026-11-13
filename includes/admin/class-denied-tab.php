@@ -1,0 +1,351 @@
+<?php
+/**
+ * Denied tab: the requests this plugin blocked recently.
+ *
+ * @package Disable_REST_API
+ */
+
+namespace BinaryTemplar\DisableRestApi;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Lists the denied log ("Denied tab details"): signed-in users first and in full, since
+ * a blocked signed-in user is more likely real breakage, then logged-out visitors, 10 per page.
+ */
+final class Denied_Tab {
+
+	/**
+	 * Logged-out entries per page.
+	 */
+	const PER_PAGE = 10;
+
+	/**
+	 * Sortable columns => the order a first click sorts them in. The first is the default.
+	 */
+	const SORTS = array(
+		'times'    => 'desc',
+		'endpoint' => 'asc',
+		'last'     => 'desc',
+	);
+
+	/**
+	 * Prints the tab.
+	 */
+	public static function render() {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- only picks the sort and page shown.
+		$orderby = isset( $_GET['orderby'] ) && is_string( $_GET['orderby'] ) && isset( self::SORTS[ $_GET['orderby'] ] ) ? sanitize_key( $_GET['orderby'] ) : array_key_first( self::SORTS );
+		$order   = isset( $_GET['order'] ) && in_array( $_GET['order'], array( 'asc', 'desc' ), true ) ? sanitize_key( $_GET['order'] ) : self::SORTS[ $orderby ];
+		$paged   = isset( $_GET['paged'] ) ? absint( $_GET['paged'] ) : 1;
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+		$entries = array_filter(
+			Denied_Log::entries(),
+			function ( $entry ) {
+				return empty( $entry['ignored'] );
+			}
+		);
+		$signed  = self::sorted( array_filter( $entries, array( self::class, 'is_signed_in' ) ), $orderby, $order );
+		$visits  = self::sorted( array_diff_key( $entries, $signed ), $orderby, $order );
+		$pages   = max( 1, (int) ceil( count( $visits ) / self::PER_PAGE ) );
+		$paged   = min( $pages, max( 1, $paged ) );
+		$sort    = array( $orderby, $order );
+		$level   = Denied_Log::level();
+		rest_get_server()->get_routes(); // Fills in the route options the "View in Rules" links read.
+		?>
+		<div class="dra-box dra-intro">
+			<p><?php esc_html_e( 'View all recently blocked requests below. Allow any that you want from here.', 'disable-json-api' ); ?></p>
+			<p class="dra-desc">
+				<?php
+				/* translators: %d: how many entries the log keeps */
+				echo esc_html( sprintf( __( 'The log keeps up to %d entries, one for each endpoint and who it blocked.', 'disable-json-api' ), Denied_Log::CAP ) );
+				if ( 'normal' === $level ) {
+					echo ' ' . esc_html__( 'Repeat blocks are counted at most once a minute per entry.', 'disable-json-api' );
+				}
+				?>
+			</p>
+		</div>
+		<?php
+		if ( 'off' === $level ) {
+			wp_admin_notice(
+				sprintf(
+					/* translators: %s: link to the Settings tab */
+					esc_html__( 'Logging is off, so new blocks aren\'t recorded. You can turn it on in %s.', 'disable-json-api' ),
+					'<a href="' . esc_url( Admin::url( 'settings' ) ) . '">' . esc_html__( 'Settings', 'disable-json-api' ) . '</a>'
+				),
+				array(
+					'type'               => 'warning',
+					'additional_classes' => array( 'inline' ),
+				)
+			);
+		}
+		?>
+		<h2><?php esc_html_e( 'Signed-in users', 'disable-json-api' ); ?></h2>
+		<p class="dra-desc"><?php esc_html_e( 'A blocked signed-in user may mean a feature on your site isn\'t working for them. All of them are listed here.', 'disable-json-api' ); ?></p>
+		<?php self::render_table( $signed, true, $sort, __( 'No signed-in users have been blocked.', 'disable-json-api' ) ); ?>
+
+		<h2><?php esc_html_e( 'Logged-out visitors', 'disable-json-api' ); ?></h2>
+		<p class="dra-desc"><?php esc_html_e( 'Often bots probing your site. Allow only what your site needs.', 'disable-json-api' ); ?></p>
+		<?php
+		self::render_table( array_slice( $visits, ( $paged - 1 ) * self::PER_PAGE, self::PER_PAGE ), false, $sort, __( 'No logged-out visitors have been blocked.', 'disable-json-api' ) );
+		self::render_pager( count( $visits ), $paged, $pages, $sort );
+	}
+
+	/**
+	 * Whether an entry is for a signed-in user.
+	 *
+	 * @param array $entry Log entry.
+	 * @return bool
+	 */
+	public static function is_signed_in( array $entry ) {
+		return ! empty( $entry['signed_in'] );
+	}
+
+	/**
+	 * Entries in display order.
+	 *
+	 * @param array  $entries Log entries.
+	 * @param string $orderby A key of SORTS.
+	 * @param string $order   'asc' or 'desc'.
+	 * @return array
+	 */
+	public static function sorted( array $entries, $orderby, $order ) {
+		$key  = function ( $entry ) use ( $orderby ) {
+			$times = (int) ( $entry['count'] ?? 0 );
+			$last  = (int) ( $entry['last'] ?? 0 );
+			if ( 'endpoint' === $orderby ) {
+				return array( Route_Names::route_name( (string) ( $entry['route'] ?? '' ) ), -$times );
+			}
+			return 'last' === $orderby ? array( $last, $times ) : array( $times, $last );
+		};
+		$sign = 'asc' === $order ? 1 : -1;
+		uasort(
+			$entries,
+			function ( $a, $b ) use ( $key, $sign ) {
+				return $sign * ( $key( $a ) <=> $key( $b ) );
+			}
+		);
+		return $entries;
+	}
+
+	/**
+	 * Prints one list of entries.
+	 *
+	 * @param array  $entries Entries to show.
+	 * @param bool   $who     Whether to show the Who column (signed-in users only).
+	 * @param array  $sort    array( orderby, order ).
+	 * @param string $none    Text when there are none.
+	 */
+	private static function render_table( array $entries, $who, array $sort, $none ) {
+		$names = array_map( 'translate_user_role', wp_roles()->get_names() );
+		?>
+		<div class="dra-scroll">
+		<table class="wp-list-table widefat striped dra-denied">
+			<thead>
+				<tr>
+					<?php self::render_heading( 'endpoint', __( 'Endpoint', 'disable-json-api' ), $sort ); ?>
+					<?php if ( $who ) : ?>
+						<th scope="col"><?php esc_html_e( 'Who', 'disable-json-api' ); ?></th>
+					<?php endif; ?>
+					<th scope="col"><?php esc_html_e( 'Blocked by', 'disable-json-api' ); ?></th>
+					<?php self::render_heading( 'times', __( 'Times', 'disable-json-api' ), $sort ); ?>
+					<?php self::render_heading( 'last', __( 'Last seen', 'disable-json-api' ), $sort ); ?>
+				</tr>
+			</thead>
+			<tbody>
+				<?php if ( ! $entries ) : ?>
+					<tr><td colspan="<?php echo $who ? 5 : 4; ?>"><?php echo esc_html( $none ); ?></td></tr>
+				<?php endif; ?>
+				<?php foreach ( $entries as $entry ) : ?>
+					<tr>
+						<td><?php self::render_endpoint( $entry ); ?></td>
+						<?php if ( $who ) : ?>
+							<td><?php echo esc_html( self::who( $entry, $names ) ); ?></td>
+						<?php endif; ?>
+						<td><?php echo self::blocked_by( $entry, $names ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in blocked_by(). ?></td>
+						<td class="dra-num"><?php echo esc_html( number_format_i18n( (int) ( $entry['count'] ?? 0 ) ) ); ?></td>
+						<?php /* translators: date and time format for "Last seen", see https://www.php.net/manual/datetime.format.php */ ?>
+						<td><?php echo esc_html( wp_date( __( 'j M, H:i', 'disable-json-api' ), (int) ( $entry['last'] ?? 0 ) ) ); ?></td>
+					</tr>
+				<?php endforeach; ?>
+			</tbody>
+		</table>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Prints a sortable column heading, in core's list-table markup.
+	 *
+	 * @param string $column A key of SORTS.
+	 * @param string $label  Heading text.
+	 * @param array  $sort   array( orderby, order ).
+	 */
+	private static function render_heading( $column, $label, array $sort ) {
+		$current = $sort[0] === $column;
+		$next    = $current ? ( 'asc' === $sort[1] ? 'desc' : 'asc' ) : self::SORTS[ $column ];
+		$url     = add_query_arg(
+			array(
+				'orderby' => $column,
+				'order'   => $next,
+			),
+			Admin::url( 'denied' )
+		);
+		// Core's classes: "sorted <order>" for the current column, otherwise "sortable" plus the order a click won't give.
+		$class = $current ? 'sorted ' . $sort[1] : 'sortable ' . ( 'asc' === $next ? 'desc' : 'asc' );
+		?>
+		<th scope="col" class="manage-column <?php echo esc_attr( $class . ( 'times' === $column ? ' dra-num' : '' ) ); ?>"<?php echo $current ? ' aria-sort="' . ( 'asc' === $sort[1] ? 'ascending' : 'descending' ) . '"' : ''; ?>>
+			<a href="<?php echo esc_url( $url ); ?>">
+				<span><?php echo esc_html( $label ); ?></span>
+				<span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span>
+				<span class="screen-reader-text"><?php echo 'asc' === $next ? esc_html__( 'Sort ascending.', 'disable-json-api' ) : esc_html__( 'Sort descending.', 'disable-json-api' ); ?></span>
+			</a>
+		</th>
+		<?php
+	}
+
+	/**
+	 * Prints an entry's endpoint, where it was blocked inside another request, and its link to the Rules tab.
+	 *
+	 * @param array $entry Log entry.
+	 */
+	private static function render_endpoint( array $entry ) {
+		$route = isset( $entry['route'] ) && is_string( $entry['route'] ) ? $entry['route'] : null;
+		if ( null === $route ) {
+			echo '<span class="dra-noroute">' . esc_html__( 'Paths that match no endpoint', 'disable-json-api' ) . '</span>';
+		} else {
+			echo '<span class="dra-path">' . Route_Names::route_name( $route, true ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in Route_Names::route_name().
+		}
+
+		if ( ! empty( $entry['inside'] ) && is_string( $entry['inside'] ) ) {
+			echo '<p class="dra-desc">';
+			/* translators: %s: path of the request it was part of, e.g. /wp/v2/posts */
+			printf( esc_html__( 'Blocked inside %s', 'disable-json-api' ), '<code>' . esc_html( $entry['inside'] ) . '</code>' );
+			echo '</p>';
+		}
+
+		// Only for an endpoint the site still has: the Rules tab can't show one that's gone.
+		$options = null === $route ? null : rest_get_server()->get_route_options( $route );
+		if ( ! is_array( $options ) ) {
+			return;
+		}
+		$reasons = is_array( $entry['reasons'] ?? null ) ? $entry['reasons'] : array();
+		$url     = add_query_arg(
+			array(
+				'role'     => rawurlencode( (string) ( array_key_first( $reasons ) ?? Rules_Tab::VISITORS ) ),
+				'group'    => rawurlencode( empty( $options['namespace'] ) ? Route_Names::NO_GROUP : (string) $options['namespace'] ),
+				'endpoint' => rawurlencode( $route ),
+			),
+			Admin::url( 'rules' )
+		) . '#' . Rules_Tab::TARGET;
+		echo '<div class="row-actions visible"><a href="' . esc_url( $url ) . '">' . esc_html__( 'View in Rules', 'disable-json-api' ) . '</a></div>';
+	}
+
+	/**
+	 * Who a signed-in entry is: its roles' names.
+	 *
+	 * @param array $entry Log entry.
+	 * @param array $names Role slug => name.
+	 * @return string
+	 */
+	private static function who( array $entry, array $names ) {
+		$roles = is_array( $entry['roles'] ?? null ) ? $entry['roles'] : array();
+		if ( ! $roles ) {
+			return __( 'Signed in, no role', 'disable-json-api' );
+		}
+		$out = array();
+		foreach ( $roles as $role ) {
+			$out[] = $names[ $role ] ?? $role;
+		}
+		return implode( ', ', $out );
+	}
+
+	/**
+	 * Why an entry was blocked, one line per role: a rule the admin set, or the role's default.
+	 *
+	 * @param array $entry Log entry.
+	 * @param array $names Role slug => name.
+	 * @return string Escaped HTML.
+	 */
+	public static function blocked_by( array $entry, array $names ) {
+		$reasons = is_array( $entry['reasons'] ?? null ) ? $entry['reasons'] : array();
+		$lines   = array();
+		foreach ( $reasons as $who => $by ) {
+			$name = Denied_Log::LOGGED_OUT === $who ? '' : ( $names[ $who ] ?? $who );
+			if ( ! is_array( $by ) || ! isset( $by[0], $by[1] ) ) {
+				/* translators: %s: role name */
+				$text    = '' === $name ? __( 'Default', 'disable-json-api' ) : sprintf( __( '%s\'s default', 'disable-json-api' ), $name );
+				$lines[] = '<span class="dra-reason is-default">' . esc_html( $text ) . '</span>';
+				continue;
+			}
+			if ( 'routes' === $by[0] ) {
+				$text = __( 'Your endpoint rule', 'disable-json-api' );
+			} else {
+				/* translators: %s: name of a group or family, e.g. "Users" or "WordPress core" */
+				$text = sprintf( __( 'Your %s rule', 'disable-json-api' ), 'prefixes' === $by[0] ? Route_Names::prefix_name( (string) $by[1] ) : Route_Names::group_name( (string) $by[1] ) );
+			}
+			if ( '' !== $name && count( $reasons ) > 1 ) {
+				/* translators: 1: role name, 2: the rule, e.g. "Your Users rule" */
+				$text = sprintf( __( '%1$s: %2$s', 'disable-json-api' ), $name, $text );
+			}
+			$lines[] = '<span class="dra-reason">' . esc_html( $text ) . '</span>';
+		}
+		return $lines ? implode( '<br>', $lines ) : '&mdash;';
+	}
+
+	/**
+	 * Prints the logged-out list's pager, in core's list-table markup.
+	 *
+	 * @param int   $total Entries in the list.
+	 * @param int   $paged Current page.
+	 * @param int   $pages Pages.
+	 * @param array $sort  array( orderby, order ), kept when paging.
+	 */
+	private static function render_pager( $total, $paged, $pages, array $sort ) {
+		if ( $pages < 2 ) {
+			return;
+		}
+		$url = function ( $page ) use ( $sort ) {
+			return add_query_arg(
+				array(
+					'orderby' => $sort[0],
+					'order'   => $sort[1],
+					'paged'   => $page,
+				),
+				Admin::url( 'denied' )
+			);
+		};
+		?>
+		<div class="tablenav bottom">
+			<nav class="tablenav-pages" aria-label="<?php esc_attr_e( 'Logged-out visitors pages', 'disable-json-api' ); ?>">
+				<span class="displaying-num">
+					<?php
+					/* translators: 1: first entry shown, 2: last entry shown, 3: total entries */
+					echo esc_html( sprintf( __( '%1$s–%2$s of %3$s', 'disable-json-api' ), number_format_i18n( ( $paged - 1 ) * self::PER_PAGE + 1 ), number_format_i18n( min( $total, $paged * self::PER_PAGE ) ), number_format_i18n( $total ) ) );
+					?>
+				</span>
+				<span class="pagination-links">
+					<?php if ( $paged > 1 ) : ?>
+						<a class="prev-page button" href="<?php echo esc_url( $url( $paged - 1 ) ); ?>"><span class="screen-reader-text"><?php esc_html_e( 'Previous page', 'disable-json-api' ); ?></span><span aria-hidden="true">&lsaquo;</span></a>
+					<?php else : ?>
+						<span class="tablenav-pages-navspan button disabled" aria-hidden="true">&lsaquo;</span>
+					<?php endif; ?>
+					<span class="paging-input">
+						<?php
+						/* translators: 1: current page, 2: total pages */
+						echo esc_html( sprintf( __( '%1$s of %2$s', 'disable-json-api' ), number_format_i18n( $paged ), number_format_i18n( $pages ) ) );
+						?>
+					</span>
+					<?php if ( $paged < $pages ) : ?>
+						<a class="next-page button" href="<?php echo esc_url( $url( $paged + 1 ) ); ?>"><span class="screen-reader-text"><?php esc_html_e( 'Next page', 'disable-json-api' ); ?></span><span aria-hidden="true">&rsaquo;</span></a>
+					<?php else : ?>
+						<span class="tablenav-pages-navspan button disabled" aria-hidden="true">&rsaquo;</span>
+					<?php endif; ?>
+				</span>
+			</nav>
+		</div>
+		<?php
+	}
+}

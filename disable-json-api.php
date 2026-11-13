@@ -48,5 +48,6 @@ if ( is_admin() ) {
 	require_once __DIR__ . '/includes/admin/class-overview-tab.php';
 	require_once __DIR__ . '/includes/admin/class-route-names.php';
 	require_once __DIR__ . '/includes/admin/class-rules-tab.php';
+	require_once __DIR__ . '/includes/admin/class-denied-tab.php';
 	Admin::register( plugin_basename( __FILE__ ) );
 }

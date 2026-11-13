@@ -1,0 +1,200 @@
+<?php
+/**
+ * Tests for the Denied tab (includes/admin/class-denied-tab.php).
+ *
+ * @package Disable_REST_API
+ */
+
+use BinaryTemplar\DisableRestApi\Denied_Log;
+use BinaryTemplar\DisableRestApi\Denied_Tab;
+use BinaryTemplar\DisableRestApi\Preferences;
+
+/**
+ * Denied tab: listing the log ("Denied tab details").
+ */
+class Test_Denied_Tab extends WP_UnitTestCase {
+
+	/**
+	 * Clears request data.
+	 */
+	public function tear_down() {
+		$_GET = array();
+		parent::tear_down();
+	}
+
+	/**
+	 * A log entry.
+	 *
+	 * @param string|null $route   Route pattern.
+	 * @param int         $count   Times.
+	 * @param int         $last    Last seen.
+	 * @param array       $reasons Role => deciding rule or null.
+	 * @param array|null  $roles   Signed-in roles, or null for logged out.
+	 * @return array
+	 */
+	private static function entry( $route, $count = 1, $last = 1000, array $reasons = array( '~logged-out' => null ), $roles = null ) {
+		return array(
+			'signed_in' => null !== $roles,
+			'roles'     => (array) $roles,
+			'route'     => $route,
+			'count'     => $count,
+			'first'     => $last,
+			'last'      => $last,
+			'ignored'   => false,
+			'reasons'   => $reasons,
+			'inside'    => null,
+		);
+	}
+
+	/**
+	 * Renders the tab.
+	 *
+	 * @param array $get Query args.
+	 * @return string
+	 */
+	private function render( array $get = array() ) {
+		$_GET = $get;
+		ob_start();
+		Denied_Tab::render();
+		return ob_get_clean();
+	}
+
+	/**
+	 * Signed-in users come first; ignored entries aren't listed; each list sorts by Times by default.
+	 */
+	public function test_sections_and_default_sort() {
+		update_option(
+			Denied_Log::OPTION,
+			array(
+				'a' => self::entry( '/wp/v2/posts', 5 ),
+				'b' => self::entry( '/wp/v2/pages', 50 ),
+				'c' => self::entry( '/wp/v2/comments', 9 ) + array(),
+				'd' => self::entry( '/wp/v2/users/me', 2, 1000, array( 'subscriber' => null ), array( 'subscriber' ) ),
+				'e' => array( 'ignored' => true ) + self::entry( '/wp/v2/media', 99 ),
+			)
+		);
+
+		$html = $this->render();
+		$this->assertLessThan( strpos( $html, 'Logged-out visitors' ), strpos( $html, '/wp/v2/users/me' ) );
+		$this->assertLessThan( strpos( $html, '/wp/v2/comments' ), strpos( $html, '/wp/v2/pages' ) );
+		$this->assertLessThan( strpos( $html, '/wp/v2/posts' ), strpos( $html, '/wp/v2/comments' ) );
+		$this->assertStringNotContainsString( '/wp/v2/media', $html );
+		$this->assertStringContainsString( 'Subscriber', $html );
+	}
+
+	/**
+	 * Sorting by endpoint or last seen, either way.
+	 */
+	public function test_sorted() {
+		$entries = array(
+			'a' => self::entry( '/b', 5, 300 ),
+			'b' => self::entry( '/a', 1, 200 ),
+			'c' => self::entry( '/c', 9, 100 ),
+		);
+		$this->assertSame( array( 'b', 'a', 'c' ), array_keys( Denied_Tab::sorted( $entries, 'endpoint', 'asc' ) ) );
+		$this->assertSame( array( 'c', 'b', 'a' ), array_keys( Denied_Tab::sorted( $entries, 'last', 'asc' ) ) );
+		$this->assertSame( array( 'c', 'a', 'b' ), array_keys( Denied_Tab::sorted( $entries, 'times', 'desc' ) ) );
+	}
+
+	/**
+	 * Logged-out entries are paged 10 at a time; signed-in ones are always all shown.
+	 */
+	public function test_logged_out_paged() {
+		$log = array();
+		for ( $i = 1; $i <= 12; $i++ ) {
+			$log[ "v$i" ] = self::entry( "/acme/v1/item$i", 100 - $i );
+		}
+		for ( $i = 1; $i <= 12; $i++ ) {
+			$log[ "s$i" ] = self::entry( "/acme/v1/signed$i", 1, 1000, array( 'subscriber' => null ), array( 'subscriber' ) );
+		}
+		update_option( Denied_Log::OPTION, $log );
+
+		$html = $this->render();
+		$this->assertStringContainsString( '/acme/v1/item10<', $html );
+		$this->assertStringNotContainsString( '/acme/v1/item11', $html );
+		$this->assertStringContainsString( '/acme/v1/signed12', $html );
+		$this->assertStringContainsString( '1–10 of 12', $html );
+
+		$html = $this->render( array( 'paged' => '2' ) );
+		$this->assertStringContainsString( '/acme/v1/item12', $html );
+		$this->assertStringNotContainsString( '/acme/v1/item10<', $html );
+		$this->assertStringContainsString( '/acme/v1/signed1<', $html );
+
+		$this->assertStringContainsString( '/acme/v1/item12', $this->render( array( 'paged' => '99' ) ), 'Past the end shows the last page.' );
+	}
+
+	/**
+	 * Why each entry was blocked: the admin's rule by name, or the role's default.
+	 */
+	public function test_blocked_by() {
+		$names = array(
+			'subscriber' => 'Subscriber',
+			'customer'   => 'Customer',
+		);
+
+		$this->assertSame( '<span class="dra-reason is-default">Default</span>', Denied_Tab::blocked_by( self::entry( '/' ), $names ) );
+		$this->assertSame( '<span class="dra-reason">Your Users rule</span>', Denied_Tab::blocked_by( self::entry( '/', 1, 1, array( '~logged-out' => array( 'prefixes', '/wp/v2/users' ) ) ), $names ) );
+		$this->assertSame( '<span class="dra-reason">Your WordPress core rule</span>', Denied_Tab::blocked_by( self::entry( '/', 1, 1, array( '~logged-out' => array( 'namespaces', 'wp/v2' ) ) ), $names ) );
+		$this->assertSame( '<span class="dra-reason">Your endpoint rule</span>', Denied_Tab::blocked_by( self::entry( '/', 1, 1, array( '~logged-out' => array( 'routes', '/wp/v2/posts' ) ) ), $names ) );
+		$this->assertSame( '<span class="dra-reason is-default">Customer&#039;s default</span>', Denied_Tab::blocked_by( self::entry( '/', 1, 1, array( 'customer' => null ) ), $names ) );
+		$this->assertSame(
+			'<span class="dra-reason is-default">Customer&#039;s default</span><br><span class="dra-reason">Subscriber: Your Users rule</span>',
+			Denied_Tab::blocked_by(
+				self::entry(
+					'/',
+					1,
+					1,
+					array(
+						'customer'   => null,
+						'subscriber' => array( 'prefixes', '/wp/v2/users' ),
+					)
+				),
+				$names
+			)
+		);
+		$this->assertSame( '&mdash;', Denied_Tab::blocked_by( self::entry( '/', 1, 1, array() ), $names ) );
+	}
+
+	/**
+	 * "View in Rules" opens the role and group, only for endpoints the site still has; paths that
+	 * match no endpoint and sub-requests are labelled.
+	 */
+	public function test_endpoint_cell() {
+		global $wp_rest_server;
+		$wp_rest_server = new WP_REST_Server();
+		do_action( 'rest_api_init', $wp_rest_server );
+
+		$inside           = self::entry( '/wp/v2/users', 3, 1000, array( 'subscriber' => null ), array( 'subscriber' ) );
+		$inside['inside'] = '/wp/v2/posts';
+		update_option(
+			Denied_Log::OPTION,
+			array(
+				'a' => $inside,
+				'b' => self::entry( null ),
+				'c' => self::entry( '/gone/v1/thing' ),
+			)
+		);
+
+		$html           = $this->render();
+		$wp_rest_server = null;
+
+		$this->assertStringContainsString( 'tab=rules&#038;role=subscriber&#038;group=wp%2Fv2&#038;endpoint=%2Fwp%2Fv2%2Fusers#dra-target">View in Rules', $html );
+		$this->assertSame( 1, substr_count( $html, 'View in Rules' ) );
+		$this->assertStringContainsString( 'Blocked inside <code>/wp/v2/posts</code>', $html );
+		$this->assertStringContainsString( 'Paths that match no endpoint', $html );
+	}
+
+	/**
+	 * With logging off the tab says so; an empty log says nothing has been blocked.
+	 */
+	public function test_off_and_empty() {
+		$html = $this->render();
+		$this->assertStringContainsString( 'No signed-in users have been blocked.', $html );
+		$this->assertStringContainsString( 'No logged-out visitors have been blocked.', $html );
+		$this->assertStringContainsString( 'counted at most once a minute', $html );
+		$this->assertStringNotContainsString( 'Logging is off', $html );
+
+		update_option( Preferences::OPTION, array( 'denied_log' => 'off' ) );
+		$this->assertStringContainsString( 'Logging is off', $this->render() );
+	}
+}
