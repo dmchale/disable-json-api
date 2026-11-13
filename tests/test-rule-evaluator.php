@@ -188,4 +188,25 @@ class Test_Rule_Evaluator extends WP_UnitTestCase {
 			'Only a strict true counts.'
 		);
 	}
+
+	/**
+	 * The deciding rule is the most specific one, or none when the default decides.
+	 */
+	public function test_decided_by() {
+		$rules = array(
+			'default'    => false,
+			'namespaces' => array( 'wp/v2' => true ),
+			'prefixes'   => array( '/wp/v2/users' => false ),
+			'routes'     => array( '/wp/v2/users/me' => true ),
+		);
+		$this->assertSame( array( 'routes', '/wp/v2/users/me' ), Rule_Evaluator::decided_by( $rules, '/wp/v2/users/me', 'wp/v2' ) );
+		$this->assertSame( array( 'prefixes', '/wp/v2/users' ), Rule_Evaluator::decided_by( $rules, self::USER_BY_ID, 'wp/v2' ) );
+		$this->assertSame( array( 'namespaces', 'wp/v2' ), Rule_Evaluator::decided_by( $rules, '/wp/v2/posts', 'wp/v2' ) );
+		$this->assertNull( Rule_Evaluator::decided_by( $rules, '/wc/v3/orders', 'wc/v3' ) );
+		$everything = array(
+			'default' => true,
+			'all'     => true,
+		) + $rules;
+		$this->assertNull( Rule_Evaluator::decided_by( $everything, '/wp/v2/users/me', 'wp/v2' ), '"Allow everything" puts every rule on hold.' );
+	}
 }
