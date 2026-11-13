@@ -20,21 +20,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class Rules_Tab {
 
 	/**
-	 * The `group` value for routes with no namespace.
-	 */
-	const NO_GROUP = Route_Names::NO_GROUP;
-
-	/**
 	 * Choices in a rule's radio group; anything else posted is ignored.
 	 */
 	const CHOICES = array( 'default', 'allow', 'block' );
-
-	/**
-	 * Whether the group being printed is one of the hidden ones; render_seg() disables its rules then.
-	 *
-	 * @var bool
-	 */
-	private static $hidden_group = false;
 
 	/**
 	 * The endpoint a link asked to show (e.g. from the Denied tab): its family opens and its row is
@@ -208,7 +196,7 @@ final class Rules_Tab {
 			}
 		}
 
-		if ( self::NO_GROUP !== $group ) {
+		if ( Route_Names::NO_GROUP !== $group ) {
 			$choice = self::posted( 'namespaces', self::field( $group ) );
 			$stored = is_array( $rules['namespaces'] ?? null ) ? $rules['namespaces'] : array();
 			// A rule on hold (same as the saved default) shows as "Default"; leaving it there keeps it.
@@ -259,13 +247,13 @@ final class Rules_Tab {
 		$groups = array();
 		foreach ( array_keys( $server->get_routes() ) as $route ) {
 			$options                      = $server->get_route_options( $route );
-			$route_namespace              = is_array( $options ) && ! empty( $options['namespace'] ) ? (string) $options['namespace'] : self::NO_GROUP;
+			$route_namespace              = is_array( $options ) && ! empty( $options['namespace'] ) ? (string) $options['namespace'] : Route_Names::NO_GROUP;
 			$groups[ $route_namespace ][] = (string) $route;
 		}
 		uksort(
 			$groups,
 			function ( $a, $b ) use ( $groups ) {
-				return array( self::NO_GROUP === (string) $a, count( $groups[ $b ] ), (string) $a ) <=> array( self::NO_GROUP === (string) $b, count( $groups[ $a ] ), (string) $b );
+				return array( Route_Names::NO_GROUP === (string) $a, count( $groups[ $b ] ), (string) $a ) <=> array( Route_Names::NO_GROUP === (string) $b, count( $groups[ $a ] ), (string) $b );
 			}
 		);
 		return $groups;
@@ -284,7 +272,7 @@ final class Rules_Tab {
 		$families = array();
 		foreach ( $routes as $route ) {
 			$segment = '';
-			if ( self::NO_GROUP !== $group && 0 === strpos( $route, '/' . $group . '/' ) ) {
+			if ( Route_Names::NO_GROUP !== $group && 0 === strpos( $route, '/' . $group . '/' ) ) {
 				$segment = explode( '/', substr( $route, strlen( $group ) + 2 ) )[0];
 			}
 			$prefix                = preg_match( '/^[\w.-]+$/', $segment ) ? '/' . $group . '/' . $segment : '';
@@ -471,7 +459,7 @@ final class Rules_Tab {
 							/* translators: %s: number of endpoints */
 							sprintf( _n( '%s endpoint', '%s endpoints', count( $members ), 'disable-json-api' ), number_format_i18n( count( $members ) ) ),
 						);
-						if ( self::NO_GROUP !== $slug ) {
+						if ( Route_Names::NO_GROUP !== $slug ) {
 							array_unshift( $meta, $slug );
 						}
 						if ( $count ) {
@@ -501,10 +489,8 @@ final class Rules_Tab {
 			// rules are disabled too, so a save without JavaScript sends one group, not every route on the site
 			// (max_input_vars); admin.js enables them all and sends only what changed.
 			foreach ( $groups as $slug => $routes ) {
-				self::$hidden_group = $group !== (string) $slug;
-				self::render_group( $rules, (string) $slug, $routes, self::$hidden_group );
+				self::render_group( $rules, (string) $slug, $routes, $group !== (string) $slug );
 			}
-			self::$hidden_group = false;
 			?>
 		</div>
 		<?php
@@ -532,7 +518,7 @@ final class Rules_Tab {
 							/* translators: %s: number of endpoints */
 							$total = sprintf( _n( '%s endpoint', '%s endpoints', count( $routes ), 'disable-json-api' ), number_format_i18n( count( $routes ) ) );
 							echo esc_html(
-								self::NO_GROUP === $group ? $total : sprintf(
+								Route_Names::NO_GROUP === $group ? $total : sprintf(
 									/* translators: 1: namespace, 2: number of endpoints, in words */
 									__( '%1$s · %2$s, including any added later', 'disable-json-api' ),
 									$group,
@@ -542,7 +528,7 @@ final class Rules_Tab {
 							?>
 						</span>
 					</div>
-					<?php if ( self::NO_GROUP !== $group ) : ?>
+					<?php if ( Route_Names::NO_GROUP !== $group ) : ?>
 						<?php
 						$state = self::group_state( $rules, $group );
 						self::render_seg(
@@ -562,7 +548,8 @@ final class Rules_Tab {
 									'allow'   => __( 'Allow', 'disable-json-api' ),
 								),
 							'rule' === $state[1] ? ( $allows ? 'block' : 'allow' ) : 'default',
-							array( 'level' => 'group' )
+							array( 'level' => 'group' ),
+							$hidden
 						);
 						echo self::status( $state[0], 'rule' === $state[1] ? __( 'rule', 'disable-json-api' ) : __( 'default', 'disable-json-api' ), $id . '-rule' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in status().
 						?>
@@ -593,10 +580,10 @@ final class Rules_Tab {
 					$members = $families[ $prefix ];
 					// Families of one endpoint show as a plain row, unless a family rule is already stored.
 					if ( '' === $prefix || ( 1 === count( $members ) && ! isset( $rules['prefixes'][ $prefix ] ) ) ) {
-						self::render_route( $rules, $route, $group, '' );
+						self::render_route( $rules, $route, $group, '', $hidden );
 					} elseif ( ! isset( $done[ $prefix ] ) ) {
 						$done[ $prefix ] = true;
-						self::render_prefix( $rules, $prefix, $members, $group );
+						self::render_prefix( $rules, $prefix, $members, $group, $hidden );
 					}
 				}
 				?>
@@ -614,7 +601,7 @@ final class Rules_Tab {
 	 */
 	private static function group_state( array $rules, $group ) {
 		$allows = true === ( $rules['default'] ?? null );
-		$value  = is_array( $rules['namespaces'] ?? null ) && self::NO_GROUP !== $group ? ( $rules['namespaces'][ $group ] ?? null ) : null;
+		$value  = is_array( $rules['namespaces'] ?? null ) && Route_Names::NO_GROUP !== $group ? ( $rules['namespaces'][ $group ] ?? null ) : null;
 		if ( ! is_bool( $value ) ) {
 			return array( $allows, 'default' );
 		}
@@ -628,8 +615,9 @@ final class Rules_Tab {
 	 * @param string $prefix  The family's prefix.
 	 * @param array  $members Its routes.
 	 * @param string $group   Namespace.
+	 * @param bool   $hidden  Whether its group is hidden; its rules are disabled then.
 	 */
-	private static function render_prefix( array $rules, $prefix, array $members, $group ) {
+	private static function render_prefix( array $rules, $prefix, array $members, $group, $hidden ) {
 		$name   = Route_Names::prefix_name( $prefix );
 		$id     = 'dra-p-' . self::field( $prefix );
 		$value  = $rules['prefixes'][ $prefix ] ?? null;
@@ -670,14 +658,15 @@ final class Rules_Tab {
 					array(
 						'level' => 'family',
 						'name'  => $name,
-					)
+					),
+					$hidden
 				);
 				echo self::status( $status[0], $status[1], $id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in status().
 				?>
 			</div>
 			<?php
 			foreach ( $members as $route ) {
-				self::render_route( $rules, $route, $group, $id );
+				self::render_route( $rules, $route, $group, $id, $hidden );
 			}
 			?>
 		</details>
@@ -691,11 +680,12 @@ final class Rules_Tab {
 	 * @param string $route  Route pattern.
 	 * @param string $group  Namespace, or NO_GROUP.
 	 * @param string $family Id of its family's radio group, '' if none shown.
+	 * @param bool   $hidden Whether its group is hidden; its rule is disabled then.
 	 */
-	private static function render_route( array $rules, $route, $group, $family ) {
+	private static function render_route( array $rules, $route, $group, $family, $hidden ) {
 		$id    = 'dra-r-' . self::field( $route );
 		$value = $rules['routes'][ $route ] ?? null;
-		$ns    = self::NO_GROUP === $group ? '' : $group;
+		$ns    = Route_Names::NO_GROUP === $group ? '' : $group;
 		$by    = Rule_Evaluator::decided_by( $rules, $route, $ns );
 		if ( ! $by ) {
 			$why = __( 'default', 'disable-json-api' );
@@ -723,7 +713,8 @@ final class Rules_Tab {
 				Route_Names::route_name( $route ),
 				self::three_way(),
 				is_bool( $value ) ? ( $value ? 'allow' : 'block' ) : 'default',
-				$data
+				$data,
+				$hidden
 			);
 			echo self::status( Rule_Evaluator::is_allowed( $rules, $route, $ns ), $why, $id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in status().
 			?>
@@ -767,10 +758,11 @@ final class Rules_Tab {
 	 * @param array  $choices Value => label.
 	 * @param string $checked Saved choice.
 	 * @param array  $data    More data-dra-* attributes for admin.js.
+	 * @param bool   $hidden  Whether its group is hidden: disabled, so a save without JavaScript doesn't send it.
 	 */
-	private static function render_seg( $name, $id, $legend, $change, array $choices, $checked, array $data ) {
+	private static function render_seg( $name, $id, $legend, $change, array $choices, $checked, array $data, $hidden ) {
 		?>
-		<fieldset class="dra-seg" id="<?php echo esc_attr( $id ); ?>" data-dra-change="<?php echo esc_attr( $change ); ?>"<?php echo self::$hidden_group ? ' disabled' : ''; ?>
+		<fieldset class="dra-seg" id="<?php echo esc_attr( $id ); ?>" data-dra-change="<?php echo esc_attr( $change ); ?>"<?php echo $hidden ? ' disabled' : ''; ?>
 			<?php
 			foreach ( $data as $key => $value ) {
 				echo ' data-dra-' . esc_attr( $key ) . '="' . esc_attr( $value ) . '"';

@@ -20,7 +20,7 @@ final class Denied_Log {
 	const OPTION = 'disable_rest_api_denied_log';
 
 	/**
-	 * Most entries kept; past it the one seen least recently is dropped.
+	 * Most entries kept; past it one is dropped (make_room()).
 	 */
 	const CAP = 200;
 
@@ -151,7 +151,9 @@ final class Denied_Log {
 	}
 
 	/**
-	 * Drops the entries seen least recently, leaving room for one more under the cap.
+	 * Leaves room for one more entry under the cap. Logged-out entries go first, the one seen least
+	 * recently first: a blocked signed-in user is more likely real breakage, so bots probing every
+	 * endpoint can't push those out.
 	 *
 	 * @param array $log Log entries.
 	 * @return array
@@ -162,15 +164,15 @@ final class Denied_Log {
 			return $log;
 		}
 
-		$last = array_map(
+		$rank = array_map(
 			function ( $entry ) {
-				return (int) ( $entry['last'] ?? 0 );
+				return array( ! empty( $entry['signed_in'] ), (int) ( $entry['last'] ?? 0 ) );
 			},
 			$log
 		);
-		asort( $last );
+		asort( $rank );
 
-		return array_diff_key( $log, array_slice( $last, 0, $excess, true ) );
+		return array_diff_key( $log, array_slice( $rank, 0, $excess, true ) );
 	}
 
 	/**

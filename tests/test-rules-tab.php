@@ -391,7 +391,7 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '/wp/v2/users/(', $html, 'Raw patterns only behind chips.' );
 
 		// Every group is on the page; the hidden ones have their rules disabled, so saving without JavaScript sends one group.
-		$_GET['group'] = Rules_Tab::NO_GROUP;
+		$_GET['group'] = Route_Names::NO_GROUP;
 		$html          = $this->render();
 		$this->assertMatchesRegularExpression( '/<section [^>]*data-dra-group="Not in a group">/', $html, 'The picked group is shown.' );
 		$this->assertMatchesRegularExpression( '/<section [^>]*data-dra-group="WordPress core" hidden>/', $html );

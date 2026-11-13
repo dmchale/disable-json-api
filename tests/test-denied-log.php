@@ -246,6 +246,34 @@ class Test_Denied_Log extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Past the cap, logged-out entries make room before signed-in ones, even newer ones.
+	 */
+	public function test_cap_keeps_signed_in_entries() {
+		$log = array(
+			'signed-in:subscriber /old' => array(
+				'signed_in' => true,
+				'last'      => 1,
+				'count'     => 1,
+			),
+		);
+		for ( $i = 1; $i < Denied_Log::CAP; $i++ ) {
+			$log[ "~logged-out /r$i" ] = array(
+				'last'  => 1000 + $i,
+				'count' => 1,
+			);
+		}
+		update_option( Denied_Log::OPTION, $log );
+
+		$this->get( '/wp/v2/users' );
+
+		$log = $this->log();
+		$this->assertCount( Denied_Log::CAP, $log );
+		$this->assertArrayHasKey( 'signed-in:subscriber /old', $log );
+		$this->assertArrayNotHasKey( '~logged-out /r1', $log );
+		$this->assertArrayHasKey( '~logged-out /wp/v2/users', $log );
+	}
+
+	/**
 	 * A broken log is started over rather than breaking the denial.
 	 */
 	public function test_broken_log_replaced() {

@@ -145,7 +145,7 @@ final class Denied_Tab {
 				<p class="dra-desc">
 					<?php
 					/* translators: %d: how many entries the log keeps */
-					echo esc_html( sprintf( __( 'The log keeps up to %d entries, one for each endpoint and who it blocked.', 'disable-json-api' ), Denied_Log::CAP ) );
+					echo esc_html( sprintf( __( 'The log keeps up to %d entries, one for each endpoint and who it blocked. When it\'s full, entries for logged-out visitors make room first.', 'disable-json-api' ), Denied_Log::CAP ) );
 					$levels = array(
 						'normal'   => __( 'Repeat blocks are counted at most once a minute per entry.', 'disable-json-api' ),
 						'vigilant' => __( 'Every blocked request is counted.', 'disable-json-api' ),
@@ -230,7 +230,7 @@ final class Denied_Tab {
 	 * @return array
 	 */
 	public static function sorted( array $entries, $orderby, $order ) {
-		$key  = function ( $entry ) use ( $orderby ) {
+		$key = function ( $entry ) use ( $orderby ) {
 			$times = (int) ( $entry['count'] ?? 0 );
 			$last  = (int) ( $entry['last'] ?? 0 );
 			if ( 'endpoint' === $orderby ) {
@@ -238,11 +238,13 @@ final class Denied_Tab {
 			}
 			return 'last' === $orderby ? array( $last, $times ) : array( $times, $last );
 		};
+		// Once per entry, not on every comparison: route_name() parses the whole pattern.
+		$keys = array_map( $key, $entries );
 		$sign = 'asc' === $order ? 1 : -1;
-		uasort(
+		uksort(
 			$entries,
-			function ( $a, $b ) use ( $key, $sign ) {
-				return $sign * ( $key( $a ) <=> $key( $b ) );
+			function ( $a, $b ) use ( $keys, $sign ) {
+				return $sign * ( $keys[ $a ] <=> $keys[ $b ] );
 			}
 		);
 		return $entries;
