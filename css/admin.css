@@ -1,7 +1,9 @@
 /* Disable REST API settings page. Colours are WordPress admin's own. */
 
+/* One right edge for the whole page: every box, the group panes and the save bar end at 1180px, borders included. */
 .dra-box {
-	max-width: 1040px;
+	box-sizing: border-box;
+	max-width: 1180px;
 	margin: 20px 0;
 	background: #fff;
 	border: 1px solid #c3c4c7;
@@ -190,10 +192,6 @@
 }
 
 /* Rules tab: one form for the page, saved from the bar at the bottom. */
-.dra-rules .dra-box {
-	max-width: 1180px;
-}
-
 .dra-top {
 	display: grid;
 	grid-template-columns: max-content minmax(0, 1fr);
