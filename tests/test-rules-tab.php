@@ -6,6 +6,7 @@
  */
 
 use BinaryTemplar\DisableRestApi\Overview_Tab;
+use BinaryTemplar\DisableRestApi\Route_Names;
 use BinaryTemplar\DisableRestApi\Rules_Tab;
 use BinaryTemplar\DisableRestApi\Settings;
 
@@ -13,16 +14,6 @@ use BinaryTemplar\DisableRestApi\Settings;
  * Rules: picking a role and saving its default.
  */
 class Test_Rules_Tab extends WP_UnitTestCase {
-
-	/**
-	 * Loads the admin classes (the plugin only loads them in wp-admin).
-	 */
-	public static function set_up_before_class() {
-		parent::set_up_before_class();
-		require_once dirname( __DIR__ ) . '/includes/class-admin.php';
-		require_once dirname( __DIR__ ) . '/includes/admin/class-overview-tab.php';
-		require_once dirname( __DIR__ ) . '/includes/admin/class-rules-tab.php';
-	}
 
 	/**
 	 * Clears request data.
@@ -394,10 +385,10 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 	 * Placeholders are the top-level groups, nested and escaped parentheses included.
 	 */
 	public function test_route_parts() {
-		$this->assertSame( array( '/wp/v2/users' ), Rules_Tab::route_parts( '/wp/v2/users' ) );
+		$this->assertSame( array( '/wp/v2/users' ), Route_Names::route_parts( '/wp/v2/users' ) );
 		$this->assertSame(
 			array( '/a/', array( 'id', '(?P<id>(?:[\d]+|me))' ), '/b/', array( 'x', '(?P<x>[\(\)]+)' ), '/', array( '…', '(\d+)' ) ),
-			Rules_Tab::route_parts( '/a/(?P<id>(?:[\d]+|me))/b/(?P<x>[\(\)]+)/(\d+)' )
+			Route_Names::route_parts( '/a/(?P<id>(?:[\d]+|me))/b/(?P<x>[\(\)]+)/(\d+)' )
 		);
 	}
 }

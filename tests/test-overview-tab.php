@@ -14,16 +14,6 @@ use BinaryTemplar\DisableRestApi\Settings;
 class Test_Overview_Tab extends WP_UnitTestCase {
 
 	/**
-	 * Loads the admin classes (the plugin only loads them in wp-admin).
-	 */
-	public static function set_up_before_class() {
-		parent::set_up_before_class();
-		require_once dirname( __DIR__ ) . '/includes/class-admin.php';
-		require_once dirname( __DIR__ ) . '/includes/admin/class-overview-tab.php';
-		require_once dirname( __DIR__ ) . '/includes/admin/class-rules-tab.php';
-	}
-
-	/**
 	 * Clears request data.
 	 */
 	public function tear_down() {

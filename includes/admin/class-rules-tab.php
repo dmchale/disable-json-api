@@ -20,9 +20,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class Rules_Tab {
 
 	/**
-	 * The `group` value for routes with no namespace: core trims slashes off namespaces, so none is `/`.
+	 * The `group` value for routes with no namespace.
 	 */
-	const NO_GROUP = '/';
+	const NO_GROUP = Route_Names::NO_GROUP;
 
 	/**
 	 * Choices in a rule's radio group; anything else posted is ignored.
@@ -281,88 +281,6 @@ final class Rules_Tab {
 	}
 
 	/**
-	 * A group's display name: friendly for core's namespaces, the namespace itself otherwise.
-	 *
-	 * @param string $group Namespace, or NO_GROUP.
-	 * @return string
-	 */
-	public static function group_name( $group ) {
-		$names = array(
-			'wp/v2'              => __( 'WordPress core', 'disable-json-api' ),
-			'oembed/1.0'         => __( 'oEmbed', 'disable-json-api' ),
-			'wp-site-health/v1'  => __( 'Site Health', 'disable-json-api' ),
-			'wp-block-editor/v1' => __( 'Block editor', 'disable-json-api' ),
-			'wp-abilities/v1'    => __( 'Abilities', 'disable-json-api' ),
-			self::NO_GROUP       => __( 'Not in a group', 'disable-json-api' ),
-		);
-		return $names[ $group ] ?? $group;
-	}
-
-	/**
-	 * A family's display name from its last segment: `/wp/v2/menu-items` is "Menu items".
-	 *
-	 * @param string $prefix Prefix.
-	 * @return string
-	 */
-	private static function prefix_name( $prefix ) {
-		return ucfirst( strtr( substr( $prefix, strrpos( $prefix, '/' ) + 1 ), '-_', '  ' ) );
-	}
-
-	/**
-	 * A route split into literal text and its top-level regex groups, each group as array( name, pattern ).
-	 *
-	 * @param string $route Route pattern.
-	 * @return array
-	 */
-	public static function route_parts( $route ) {
-		$parts = array();
-		$depth = 0;
-		$from  = 0;
-		$len   = strlen( $route );
-		for ( $i = 0; $i < $len; $i++ ) {
-			if ( '\\' === $route[ $i ] ) {
-				++$i;
-			} elseif ( '(' === $route[ $i ] && 0 === $depth++ ) {
-				$parts[] = (string) substr( $route, $from, $i - $from );
-				$from    = $i;
-			} elseif ( ')' === $route[ $i ] && $depth > 0 && 0 === --$depth ) {
-				$pattern = substr( $route, $from, $i - $from + 1 );
-				$parts[] = array( preg_match( '/^\(\?P?<(\w+)>/', $pattern, $m ) ? $m[1] : '…', $pattern );
-				$from    = $i + 1;
-			}
-		}
-		$parts[] = (string) substr( $route, $from );
-		return array_values(
-			array_filter(
-				$parts,
-				function ( $part ) {
-					return '' !== $part;
-				}
-			)
-		);
-	}
-
-	/**
-	 * A route's friendly name as text, `/wp/v2/users/[id]`, or as HTML with each placeholder a chip
-	 * revealing its pattern (raw route patterns).
-	 *
-	 * @param string $route Route pattern.
-	 * @param bool   $html  Whether to return escaped HTML.
-	 * @return string
-	 */
-	private static function route_name( $route, $html = false ) {
-		$out = '';
-		foreach ( self::route_parts( $route ) as $part ) {
-			if ( is_string( $part ) ) {
-				$out .= $html ? esc_html( $part ) : $part;
-			} else {
-				$out .= $html ? Admin::chip( '[' . $part[0] . ']', $part[1] ) : '[' . $part[0] . ']';
-			}
-		}
-		return $out;
-	}
-
-	/**
 	 * Prints the tab. Until someone is chosen, only the chooser shows.
 	 */
 	public static function render() {
@@ -553,7 +471,7 @@ final class Rules_Tab {
 						);
 						?>
 						<li><a href="<?php echo esc_url( $url ); ?>" data-dra-show="dra-group-<?php echo esc_attr( self::field( $slug ) ); ?>" data-dra-slug="<?php echo esc_attr( $slug ); ?>"<?php echo $group === $slug ? ' aria-current="page"' : ''; ?>>
-							<span class="dra-gname"><?php echo esc_html( self::group_name( $slug ) ); ?> <?php echo self::status( $state[0], '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in status(). ?></span>
+							<span class="dra-gname"><?php echo esc_html( Route_Names::group_name( $slug ) ); ?> <?php echo self::status( $state[0], '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in status(). ?></span>
 							<span class="dra-gmeta"><?php echo esc_html( implode( ' · ', $meta ) ); ?></span>
 						</a></li>
 					<?php endforeach; ?>
@@ -586,7 +504,7 @@ final class Rules_Tab {
 	 */
 	private static function render_group( array $rules, $group, array $routes, $hidden ) {
 		$allows = true === ( $rules['default'] ?? null );
-		$name   = self::group_name( $group );
+		$name   = Route_Names::group_name( $group );
 		$id     = 'dra-group-' . self::field( $group );
 		?>
 			<section class="dra-box dra-detail" id="<?php echo esc_attr( $id ); ?>" aria-labelledby="<?php echo esc_attr( $id ); ?>-h" data-dra-group="<?php echo esc_attr( $name ); ?>"<?php echo $hidden ? ' hidden' : ''; ?>>
@@ -696,7 +614,7 @@ final class Rules_Tab {
 	 * @param string $group   Namespace.
 	 */
 	private static function render_prefix( array $rules, $prefix, array $members, $group ) {
-		$name   = self::prefix_name( $prefix );
+		$name   = Route_Names::prefix_name( $prefix );
 		$id     = 'dra-p-' . self::field( $prefix );
 		$value  = $rules['prefixes'][ $prefix ] ?? null;
 		$open   = is_bool( $value );
@@ -730,7 +648,7 @@ final class Rules_Tab {
 					/* translators: %s: family name, e.g. Users */
 					sprintf( __( 'Rule for all %s endpoints', 'disable-json-api' ), $name ),
 					/* translators: 1: family name, e.g. Users, 2: group name, e.g. WordPress core */
-					sprintf( __( 'All %1$s endpoints in %2$s', 'disable-json-api' ), $name, self::group_name( $group ) ),
+					sprintf( __( 'All %1$s endpoints in %2$s', 'disable-json-api' ), $name, Route_Names::group_name( $group ) ),
 					self::three_way(),
 					is_bool( $value ) ? ( $value ? 'allow' : 'block' ) : 'default',
 					array(
@@ -769,13 +687,13 @@ final class Rules_Tab {
 			$why = __( 'rule', 'disable-json-api' );
 		} elseif ( 'prefixes' === $by[0] ) {
 			/* translators: %s: family name, e.g. Users */
-			$why = sprintf( __( 'from %s', 'disable-json-api' ), self::prefix_name( $by[1] ) );
+			$why = sprintf( __( 'from %s', 'disable-json-api' ), Route_Names::prefix_name( $by[1] ) );
 		} else {
 			$why = self::inherited( $rules, $group )[1];
 		}
 		?>
 		<div class="dra-ep">
-			<span class="dra-path"><?php echo self::route_name( $route, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in route_name(). ?></span>
+			<span class="dra-path"><?php echo Route_Names::route_name( $route, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in Route_Names::route_name(). ?></span>
 			<?php
 			$data = array( 'level' => 'route' );
 			if ( '' !== $family ) {
@@ -785,8 +703,8 @@ final class Rules_Tab {
 				'dra_routes[' . self::field( $route ) . ']',
 				$id,
 				/* translators: %s: endpoint, e.g. /wp/v2/users/[id] */
-				sprintf( __( 'Rule for %s', 'disable-json-api' ), self::route_name( $route ) ),
-				self::route_name( $route ),
+				sprintf( __( 'Rule for %s', 'disable-json-api' ), Route_Names::route_name( $route ) ),
+				Route_Names::route_name( $route ),
 				self::three_way(),
 				is_bool( $value ) ? ( $value ? 'allow' : 'block' ) : 'default',
 				$data
@@ -807,7 +725,7 @@ final class Rules_Tab {
 	private static function inherited( array $rules, $group ) {
 		$state = self::group_state( $rules, $group );
 		/* translators: %s: group name, e.g. WordPress core */
-		return array( $state[0], 'rule' === $state[1] ? sprintf( __( 'from %s', 'disable-json-api' ), self::group_name( $group ) ) : __( 'default', 'disable-json-api' ) );
+		return array( $state[0], 'rule' === $state[1] ? sprintf( __( 'from %s', 'disable-json-api' ), Route_Names::group_name( $group ) ) : __( 'default', 'disable-json-api' ) );
 	}
 
 	/**

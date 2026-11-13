@@ -21,6 +21,12 @@ tests_add_filter(
 	'muplugins_loaded',
 	function () {
 		require dirname( __DIR__ ) . '/disable-json-api.php';
+
+		// The plugin only loads its admin classes in wp-admin; the tests always need them.
+		require_once dirname( __DIR__ ) . '/includes/class-admin.php';
+		foreach ( glob( dirname( __DIR__ ) . '/includes/admin/*.php' ) as $file ) {
+			require_once $file;
+		}
 	}
 );
 

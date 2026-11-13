@@ -13,13 +13,10 @@ use BinaryTemplar\DisableRestApi\Admin;
 class Test_Admin extends WP_UnitTestCase {
 
 	/**
-	 * Loads the admin classes (the plugin only loads them in wp-admin) and the menu functions.
+	 * Loads the menu functions.
 	 */
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
-		require_once dirname( __DIR__ ) . '/includes/class-admin.php';
-		require_once dirname( __DIR__ ) . '/includes/admin/class-overview-tab.php';
-		require_once dirname( __DIR__ ) . '/includes/admin/class-rules-tab.php';
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 	}
 
