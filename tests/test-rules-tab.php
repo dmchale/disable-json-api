@@ -133,7 +133,7 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 		update_option( Settings::OPTION, Settings::defaults() );
 
 		$location = $this->save( Rules_Tab::VISITORS, 'deny' );
-		$this->assertMatchesRegularExpression( '/[?&]role=(\*|%2A)(&|$)/', $location );
+		$this->assertMatchesRegularExpression( '/[?&]role=~logged-out(&|$)/', $location, 'Readable, not percent-encoded.' );
 		$stored = get_option( Settings::OPTION );
 		$this->assertSame(
 			array(
@@ -222,7 +222,7 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 
 		$_GET['role'] = Rules_Tab::VISITORS;
 		$html         = $this->render();
-		$this->assertStringContainsString( '<input type="hidden" name="role" value="*">', $html );
+		$this->assertStringContainsString( '<input type="hidden" name="role" value="~logged-out">', $html );
 		$this->assertMatchesRegularExpression( '/value="allow" required\s+checked/', $html );
 	}
 

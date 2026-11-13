@@ -117,7 +117,7 @@ class Test_Overview_Tab extends WP_UnitTestCase {
 		$_GET['change'] = 'visitors';
 		$html           = $this->render();
 		$this->assertMatchesRegularExpression( '/value="users" required\s+checked/', $html );
-		$this->assertStringContainsString( 'tab=rules&#038;role=*">Rules tab</a>', $html, 'The Rules tab link opens logged-out visitors.' );
+		$this->assertStringContainsString( 'tab=rules&#038;role=~logged-out">Rules tab</a>', $html, 'The Rules tab link opens logged-out visitors.' );
 		$this->assertStringNotContainsString( 'change=visitors', $html, 'The Change link hides while the form is open.' );
 	}
 
@@ -141,7 +141,7 @@ class Test_Overview_Tab extends WP_UnitTestCase {
 		update_option( Settings::OPTION, $settings );
 		$html = $this->render();
 		$this->assertStringNotContainsString( 'id="dra-visitors"', $html, 'Custom rules never get the presets, even when asked.' );
-		$this->assertMatchesRegularExpression( '/Nothing except 1 allowed<\/span>\s*<a class="button button-small" href="[^"]*tab=rules&#038;role=\*">Manage</', $html );
+		$this->assertMatchesRegularExpression( '/Nothing except 1 allowed<\/span>\s*<a class="button button-small" href="[^"]*tab=rules&#038;role=~logged-out">Manage</', $html );
 	}
 
 	/**

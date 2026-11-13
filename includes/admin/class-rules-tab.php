@@ -42,9 +42,10 @@ final class Rules_Tab {
 	const SAVE = 'disable_rest_api_save_rules';
 
 	/**
-	 * The `role` value for logged-out visitors: sanitize_key() strips `*`, so no role slug can match it.
+	 * The `role` value for logged-out visitors. sanitize_key() strips `~`, so no role slug can match it,
+	 * and URLs keep `~` as it is, so the address stays readable.
 	 */
-	const VISITORS = '*';
+	const VISITORS = '~logged-out';
 
 	/**
 	 * Adds the tab's form handlers.
