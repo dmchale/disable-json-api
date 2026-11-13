@@ -70,14 +70,19 @@ final class Dispatch_Guard {
 			return $result;
 		}
 
+		// A failed matcher is our problem, not an endpoint, so it's denied without being logged.
 		$route = Route_Matcher::match( $server, $request );
 		if ( ! is_wp_error( $route ) ) {
 			$options         = null === $route ? null : $server->get_route_options( $route );
 			$route_namespace = $options['namespace'] ?? null;
+			$settings        = Settings::load();
+			$roles           = self::roles();
 
-			if ( Access::is_allowed( Settings::load(), self::roles(), $route, $route_namespace ) ) {
+			if ( Access::is_allowed( $settings, $roles, $route, $route_namespace ) ) {
 				return $result;
 			}
+
+			Denied_Log::record( $settings, $roles, is_user_logged_in(), $route, $route_namespace, self::inside( $request ), time() );
 		}
 
 		// Returned as a response, not a WP_Error: core's batch path hands a pre-dispatch WP_Error
@@ -125,6 +130,25 @@ final class Dispatch_Guard {
 		}
 
 		return (bool) apply_filters( 'dra_allow_rest_api', false ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- 1.x name, kept for back-compat.
+	}
+
+	/**
+	 * The path of the REST HTTP request this dispatch runs inside (`_embed`, batch item, nested
+	 * `rest_do_request()`), or null when it is that request, or there isn't one.
+	 *
+	 * Shortcut: compares paths, so a sub-request to the very same path counts as the main request.
+	 * Rare enough not to matter; track the main request object if it ever does.
+	 *
+	 * @param \WP_REST_Request $request Request being dispatched.
+	 * @return string|null
+	 */
+	private static function inside( $request ) {
+		$main = $GLOBALS['wp']->query_vars['rest_route'] ?? null;
+		if ( ! is_string( $main ) ) {
+			return null;
+		}
+		$main = untrailingslashit( $main ) ? untrailingslashit( $main ) : '/'; // As rest_api_loaded() does.
+		return $main === $request->get_route() ? null : substr( $main, 0, 200 );
 	}
 
 	/**

@@ -11,7 +11,7 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
 
-$disable_rest_api_options = array( 'disable_rest_api_rules', 'disable_rest_api_rules_unusable', 'disable_rest_api_options', 'DRA_route_whitelist' );
+$disable_rest_api_options = array( 'disable_rest_api_rules', 'disable_rest_api_rules_unusable', 'disable_rest_api_preferences', 'disable_rest_api_denied_log', 'disable_rest_api_options', 'DRA_route_whitelist' );
 
 if ( is_multisite() ) {
 	// shortcut: one pass over every site; a very large network may time out. Upgrade if that's ever reported.

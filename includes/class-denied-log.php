@@ -1,0 +1,143 @@
+<?php
+/**
+ * Denied log: records the requests this plugin blocked.
+ *
+ * @package Disable_REST_API
+ */
+
+namespace BinaryTemplar\DisableRestApi;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * The recently denied log behind the Denied tab ("Denied tab details"). One entry per
+ * endpoint pattern and "who", capped, with how often the logging level lets it write.
+ */
+final class Denied_Log {
+
+	const OPTION = 'disable_rest_api_denied_log';
+
+	/**
+	 * Most entries kept; past it the one seen least recently is dropped.
+	 */
+	const CAP = 200;
+
+	/**
+	 * At the Normal level, seconds before a known entry is written again.
+	 */
+	const THROTTLE = 60;
+
+	/**
+	 * Logging levels, the default first.
+	 */
+	const LEVELS = array( 'normal', 'off', 'vigilant' );
+
+	/**
+	 * The "who" for logged-out visitors, and for signed-in users with no role (who get their rules).
+	 * Same spelling as the Rules tab's URLs; `~` can't start a role slug.
+	 */
+	const LOGGED_OUT = '~logged-out';
+
+	/**
+	 * The logging level preference: 'off', 'normal' or 'vigilant'; anything unknown is Normal.
+	 *
+	 * @return string
+	 */
+	public static function level() {
+		$level = Preferences::get( 'denied_log' );
+		return in_array( $level, self::LEVELS, true ) ? $level : self::LEVELS[0];
+	}
+
+	/**
+	 * Records one denied request.
+	 *
+	 * @param array       $settings        Settings the request was judged by.
+	 * @param string[]    $roles           The user's role slugs; empty when logged out or role-less.
+	 * @param bool        $signed_in       Whether the user is logged in.
+	 * @param string|null $route           Route pattern core matched; null if none.
+	 * @param string|null $route_namespace The route's namespace.
+	 * @param string|null $inside          Path of the request this one ran inside, or null for a main request.
+	 * @param int         $now             Unix time.
+	 */
+	public static function record( array $settings, array $roles, $signed_in, $route, $route_namespace, $inside, $now ) {
+		$level = self::level();
+		if ( 'off' === $level ) {
+			return;
+		}
+
+		sort( $roles );
+		$key = ( $signed_in ? 'signed-in:' . implode( ',', $roles ) : self::LOGGED_OUT ) . ' ' . $route;
+		$log = get_option( self::OPTION, array() );
+		$log = is_array( $log ) ? array_filter( $log, 'is_array' ) : array();
+
+		if ( isset( $log[ $key ] ) ) {
+			if ( 'normal' === $level && $now - (int) ( $log[ $key ]['last'] ?? 0 ) < self::THROTTLE ) {
+				return;
+			}
+			$entry = $log[ $key ];
+		} else {
+			$entry = array(
+				'signed_in' => (bool) $signed_in,
+				'roles'     => $roles,
+				'route'     => $route,
+				'count'     => 0,
+				'first'     => $now,
+				'ignored'   => false,
+			);
+			$log   = self::make_room( $log );
+		}
+
+		$entry['count']   = (int) $entry['count'] + 1;
+		$entry['last']    = $now;
+		$entry['reasons'] = self::reasons( $settings, $roles, $route, $route_namespace );
+		$entry['inside']  = $inside;
+		$log[ $key ]      = $entry;
+
+		update_option( self::OPTION, $log, false );
+	}
+
+	/**
+	 * Drops the entries seen least recently, leaving room for one more under the cap.
+	 *
+	 * @param array $log Log entries.
+	 * @return array
+	 */
+	private static function make_room( array $log ) {
+		$excess = count( $log ) - self::CAP + 1;
+		if ( $excess <= 0 ) {
+			return $log;
+		}
+
+		$last = array_map(
+			function ( $entry ) {
+				return (int) ( $entry['last'] ?? 0 );
+			},
+			$log
+		);
+		asort( $last );
+
+		return array_diff_key( $log, array_slice( $last, 0, $excess, true ) );
+	}
+
+	/**
+	 * Why each of the user's rule sets denied the route: role (or LOGGED_OUT) => the deciding rule as
+	 * array( level, key ), or null when the role's default decided.
+	 *
+	 * @param array       $settings        Settings.
+	 * @param string[]    $roles           Role slugs; empty means the logged-out rules.
+	 * @param string|null $route           Route pattern.
+	 * @param string|null $route_namespace Namespace.
+	 * @return array
+	 */
+	private static function reasons( array $settings, array $roles, $route, $route_namespace ) {
+		$sets = $roles ? array_intersect_key( (array) ( $settings['roles'] ?? array() ), array_flip( $roles ) ) : array( self::LOGGED_OUT => $settings['logged_out'] ?? null );
+
+		$reasons = array();
+		foreach ( $sets as $who => $rules ) {
+			$reasons[ $who ] = is_array( $rules ) ? Rule_Evaluator::decided_by( $rules, $route, $route_namespace ) : null;
+		}
+		return $reasons;
+	}
+}
