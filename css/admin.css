@@ -524,6 +524,14 @@
 	background: #f6f7f7;
 }
 
+/* "Other endpoints": the single endpoints after the families. */
+.dra-loosehead {
+	margin: 0;
+	padding: 16px 12px 6px;
+	font-size: 13px;
+	color: #50575e;
+}
+
 .dra-ep.is-changed {
 	background: #fcf9e8;
 }

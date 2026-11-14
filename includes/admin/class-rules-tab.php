@@ -526,7 +526,7 @@ final class Rules_Tab {
 	}
 
 	/**
-	 * Prints one group's rules: the group rule, then its families and loose endpoints in core's order.
+	 * Prints one group's rules: the group rule, then its families A–Z, then its single endpoints A–Z.
 	 *
 	 * @param array  $rules  One role's stored rules.
 	 * @param string $group  Namespace, or NO_GROUP.
@@ -598,22 +598,32 @@ final class Rules_Tab {
 					<?php endif; ?>
 				</div>
 				<?php
-				$families = self::by_prefix( $group, $routes );
-				$of       = array();
-				foreach ( $families as $prefix => $members ) {
-					$of += array_fill_keys( $members, (string) $prefix );
-				}
-				$done = array();
-				foreach ( $routes as $route ) {
-					$prefix  = $of[ $route ];
-					$members = $families[ $prefix ];
+				$families = array();
+				$loose    = array();
+				foreach ( self::by_prefix( $group, $routes ) as $prefix => $members ) {
 					// Families of one endpoint show as a plain row, unless a family rule is already stored.
 					if ( '' === $prefix || ( 1 === count( $members ) && ! isset( $rules['prefixes'][ $prefix ] ) ) ) {
-						self::render_route( $rules, $route, $group, '', $hidden );
-					} elseif ( ! isset( $done[ $prefix ] ) ) {
-						$done[ $prefix ] = true;
-						self::render_prefix( $rules, $prefix, $members, $group, $hidden );
+						$loose = array_merge( $loose, $members );
+					} else {
+						$families[ (string) $prefix ] = $members;
 					}
+				}
+				// Families A–Z by the name shown, then the single endpoints A–Z by path.
+				uksort(
+					$families,
+					function ( $a, $b ) {
+						return strnatcasecmp( Route_Names::prefix_name( $a ), Route_Names::prefix_name( $b ) );
+					}
+				);
+				usort( $loose, 'strnatcasecmp' );
+				foreach ( $families as $prefix => $members ) {
+					self::render_prefix( $rules, $prefix, $members, $group, $hidden );
+				}
+				if ( $families && $loose ) {
+					echo '<h3 class="dra-loosehead">' . esc_html__( 'Other endpoints', 'disable-json-api' ) . '</h3>';
+				}
+				foreach ( $loose as $route ) {
+					self::render_route( $rules, $route, $group, '', $hidden );
 				}
 				?>
 			</section>

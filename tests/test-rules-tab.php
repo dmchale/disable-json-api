@@ -385,6 +385,34 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 	}
 
 	/**
+	 * In a group, families come first A–Z by the name shown, then "Other endpoints", then the single
+	 * endpoints A–Z by path.
+	 */
+	public function test_group_order() {
+		update_option( Settings::OPTION, Settings::defaults() );
+		$_GET['role'] = Rules_Tab::VISITORS;
+		$html         = $this->render();
+		$core         = substr( $html, strpos( $html, 'data-dra-group="WordPress core"' ) );
+		$core         = substr( $core, 0, strpos( $core, '</section>' ) );
+
+		preg_match_all( '/<span class="dra-famname">([^<]+)<\/span>/', $core, $families );
+		$sorted = $families[1];
+		natcasesort( $sorted );
+		$this->assertSame( array_values( $sorted ), $families[1], 'Families A–Z.' );
+		$this->assertContains( 'Pattern categories', $families[1] );
+
+		$head = strpos( $core, 'Other endpoints</h3>' );
+		$this->assertNotFalse( $head );
+		$this->assertGreaterThan( strrpos( $core, 'dra-famname' ), $head, 'Single endpoints after every family.' );
+
+		preg_match_all( '/<div class="dra-ep[^"]*"[^>]*>\s*<span class="dra-path">([^<]+)</', substr( $core, $head ), $loose );
+		$this->assertContains( '/wp/v2/search', $loose[1] );
+		$sorted = $loose[1];
+		natcasesort( $sorted );
+		$this->assertSame( array_values( $sorted ), $loose[1], 'Single endpoints A–Z.' );
+	}
+
+	/**
 	 * The group list, the picked group with families and loose endpoints, chips, and statuses with reasons.
 	 */
 	public function test_shows_groups_and_rules() {

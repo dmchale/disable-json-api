@@ -41,13 +41,17 @@ final class Route_Names {
 	}
 
 	/**
-	 * A family's display name from its last segment: `/wp/v2/menu-items` is "Menu items".
+	 * A family's display name from its last segment: `/wp/v2/menu-items` is "Menu items". Core segments
+	 * that don't read well that way get a name of their own.
 	 *
 	 * @param string $prefix Prefix.
 	 * @return string
 	 */
 	public static function prefix_name( $prefix ) {
-		return ucfirst( strtr( substr( $prefix, strrpos( $prefix, '/' ) + 1 ), '-_', '  ' ) );
+		$names = array(
+			'/wp/v2/wp_pattern_category' => __( 'Pattern categories', 'disable-json-api' ),
+		);
+		return $names[ $prefix ] ?? ucfirst( strtr( substr( $prefix, strrpos( $prefix, '/' ) + 1 ), '-_', '  ' ) );
 	}
 
 	/**
