@@ -146,15 +146,18 @@ final class Denied_Tab {
 					<?php
 					/* translators: %d: how many entries the log keeps */
 					echo esc_html( sprintf( __( 'The log keeps up to %d entries, one for each endpoint and who it blocked. When it\'s full, entries for logged-out visitors make room first.', 'disable-json-api' ), Denied_Log::CAP ) );
-					$levels = array(
-						'normal'   => __( 'Repeat blocks are counted at most once a minute per entry.', 'disable-json-api' ),
-						'vigilant' => __( 'Every blocked request is counted.', 'disable-json-api' ),
-					);
-					if ( isset( $levels[ $level ] ) ) {
-						echo ' ' . esc_html( $levels[ $level ] ) . ' <a href="' . esc_url( Admin::url( 'settings' ) ) . '">' . esc_html__( 'Change', 'disable-json-api' ) . '</a>';
-					}
 					?>
 				</p>
+				<?php
+				// Its own line, since Change is about this setting only.
+				$levels = array(
+					'normal'   => __( 'Repeat blocks are counted at most once a minute per entry.', 'disable-json-api' ),
+					'vigilant' => __( 'Every blocked request is counted.', 'disable-json-api' ),
+				);
+				?>
+				<?php if ( isset( $levels[ $level ] ) ) : ?>
+					<p class="dra-desc"><?php echo esc_html( $levels[ $level ] ); ?> <a href="<?php echo esc_url( Admin::url( 'settings' ) ); ?>"><?php esc_html_e( 'Change', 'disable-json-api' ); ?></a></p>
+				<?php endif; ?>
 			</div>
 			<?php if ( $stored ) : ?>
 				<?php
