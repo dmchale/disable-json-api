@@ -26,6 +26,36 @@
 		}
 	} );
 
+	// A form with data-dra-guard has the browser ask before leaving the page while it has unsaved changes.
+	function changed( guarded ) {
+		return Array.prototype.some.call( guarded.elements, function ( field ) {
+			if ( 'checkbox' === field.type || 'radio' === field.type ) {
+				return field.checked !== field.defaultChecked;
+			}
+			if ( field.options ) {
+				return Array.prototype.some.call( field.options, function ( option ) {
+					return option.selected !== option.defaultSelected;
+				} );
+			}
+			// Buttons have a value but no default, so only fields that have one count.
+			return 'defaultValue' in field && field.value !== field.defaultValue;
+		} );
+	}
+	var leaving = false;
+	document.addEventListener( 'submit', function ( event ) {
+		leaving = leaving || ( ! event.defaultPrevented && event.target.hasAttribute( 'data-dra-guard' ) );
+	} );
+	window.addEventListener( 'beforeunload', function ( event ) {
+		if ( ! leaving && Array.prototype.some.call( document.querySelectorAll( 'form[data-dra-guard]' ), changed ) ) {
+			event.preventDefault();
+			event.returnValue = ''; // Older browsers need this; every browser shows its own wording.
+		}
+	} );
+	// Coming back with the Back button can restore this page as it was, mid-submit.
+	window.addEventListener( 'pageshow', function () {
+		leaving = false;
+	} );
+
 	// Rules tab: picking a role switches to it right away, after confirming if changes would be lost.
 	var chooser = document.getElementById( 'dra-role' );
 	if ( chooser ) {
@@ -36,6 +66,7 @@
 				chooser.value = saved;
 				return;
 			}
+			leaving = true; // Already confirmed; submit() fires no submit event, so say so here.
 			chooser.form.submit();
 		} );
 	}

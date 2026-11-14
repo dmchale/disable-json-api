@@ -162,7 +162,7 @@ final class Rules_Tab {
 		} else {
 			$settings['roles'][ $role ] = $rules;
 		}
-		Admin::redirect( Settings::save( $settings ) ? 'rules-saved' : 'nothing-saved', 'rules', $args );
+		Admin::redirect( Settings::save( $settings, 'rules' ) ? 'rules-saved' : 'nothing-saved', 'rules', $args );
 	}
 
 	/**
@@ -359,7 +359,7 @@ final class Rules_Tab {
 				: esc_html( sprintf( __( 'Nothing is blocked for %s.', 'disable-json-api' ), $who ) ),
 		);
 		?>
-		<form class="dra-rules" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+		<form class="dra-rules" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-dra-guard>
 			<input type="hidden" name="action" value="<?php echo esc_attr( self::SAVE ); ?>">
 			<input type="hidden" name="role" value="<?php echo esc_attr( $role ); ?>">
 			<?php wp_nonce_field( self::SAVE ); ?>

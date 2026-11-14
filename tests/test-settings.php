@@ -37,8 +37,11 @@ class Test_Settings extends WP_UnitTestCase {
 	 * No 2.0 option and no 1.x option (fresh install): the fresh defaults, stored and autoloaded.
 	 */
 	public function test_fresh_install_stores_defaults() {
-		$this->assertSame( Settings::defaults(), Settings::load() );
-		$this->assertSame( Settings::defaults(), get_option( Settings::OPTION ) );
+		$stored = Settings::load();
+		$this->assertEqualsWithDelta( time(), $stored['installed'], 5, 'Records the install date, for version 1 in History.' );
+		unset( $stored['installed'] );
+		$this->assertSame( Settings::defaults(), $stored );
+		$this->assertSame( Settings::load(), get_option( Settings::OPTION ) );
 		$this->assertArrayHasKey( Settings::OPTION, wp_load_alloptions(), 'Must be autoloaded.' );
 	}
 
@@ -137,8 +140,11 @@ class Test_Settings extends WP_UnitTestCase {
 	 */
 	public function test_unusable_1x_stores_strict_defaults( $option, $value ) {
 		add_option( $option, $value );
-		$this->assertSame( Settings::strict_defaults(), Settings::load() );
-		$this->assertSame( Settings::strict_defaults(), get_option( Settings::OPTION ) );
+		$stored = Settings::load();
+		$this->assertArrayHasKey( 'installed', $stored );
+		unset( $stored['installed'] );
+		$this->assertSame( Settings::strict_defaults(), $stored );
+		$this->assertSame( Settings::load(), get_option( Settings::OPTION ) );
 	}
 
 	/**
@@ -462,13 +468,17 @@ class Test_Settings extends WP_UnitTestCase {
 		$before = Settings::load();
 		$after  = Settings::strict_defaults();
 
-		$this->assertTrue( Settings::save( $after ) );
+		$this->assertTrue( Settings::save( $after, 'rules' ) );
 
 		$this->assertSame( $after, get_option( Settings::OPTION ) );
 		$revisions = get_option( Settings::OPTION_REVISIONS );
 		$this->assertCount( 1, $revisions );
 		$this->assertSame( $before, $revisions[0]['settings'] );
 		$this->assertSame( $user, $revisions[0]['user'] );
+		$this->assertSame( 'rules', $revisions[0]['source'] );
+		$this->assertSame( 1, $revisions[0]['n'], 'The replaced settings were version 1.' );
+		$this->assertSame( 'install', $revisions[0]['made']['source'] );
+		$this->assertSame( 2, Settings::current_version()['n'] );
 		$this->assertEqualsWithDelta( time(), $revisions[0]['at'], 5 );
 		$this->assertArrayNotHasKey( Settings::OPTION_REVISIONS, wp_load_alloptions() );
 	}
@@ -477,7 +487,7 @@ class Test_Settings extends WP_UnitTestCase {
 	 * A save that changes nothing writes nothing, not even a revision (6.6).
 	 */
 	public function test_unchanged_save_writes_nothing() {
-		$this->assertFalse( Settings::save( Settings::load() ) );
+		$this->assertFalse( Settings::save( Settings::load(), 'rules' ) );
 		$this->assertFalse( get_option( Settings::OPTION_REVISIONS ) );
 	}
 
@@ -486,9 +496,9 @@ class Test_Settings extends WP_UnitTestCase {
 	 */
 	public function test_save_trims_to_revisions_kept() {
 		update_option( 'disable_rest_api_preferences', array( 'revisions' => 2 ) );
-		Settings::save( Settings::strict_defaults() );
-		Settings::save( Settings::defaults() );
-		Settings::save( Settings::strict_defaults() );
+		Settings::save( Settings::strict_defaults(), 'rules' );
+		Settings::save( Settings::defaults(), 'rules' );
+		Settings::save( Settings::strict_defaults(), 'rules' );
 
 		$revisions = get_option( Settings::OPTION_REVISIONS );
 		$this->assertCount( 2, $revisions );

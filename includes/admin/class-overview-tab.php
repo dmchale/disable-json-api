@@ -63,7 +63,7 @@ final class Overview_Tab {
 		$settings               = Settings::load();
 		$settings['logged_out'] = $presets[ $preset ];
 		// The form is only offered when this loses nothing (a preset or "Everything"); custom rules go to the Rules tab.
-		Admin::redirect( Settings::save( $settings ) ? 'visitors-saved' : 'nothing-saved' );
+		Admin::redirect( Settings::save( $settings, 'overview' ) ? 'visitors-saved' : 'nothing-saved' );
 	}
 
 	/**
@@ -110,7 +110,7 @@ final class Overview_Tab {
 				'all'     => true,
 			);
 		}
-		return Settings::save( $settings );
+		return Settings::save( $settings, 'overview' );
 	}
 
 	/**

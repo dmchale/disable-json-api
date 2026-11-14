@@ -223,6 +223,52 @@ final class Admin {
 	}
 
 	/**
+	 * Prints a list's pager in core's list-table markup, only when there's more than one page.
+	 *
+	 * @param int      $total    Items in the list.
+	 * @param int      $per_page Items per page.
+	 * @param int      $paged    Current page.
+	 * @param string   $label    The pager's accessible name, e.g. "History pages".
+	 * @param callable $url      Page number => URL of that page.
+	 */
+	public static function render_pager( $total, $per_page, $paged, $label, callable $url ) {
+		$pages = (int) ceil( $total / $per_page );
+		if ( $pages < 2 ) {
+			return;
+		}
+		?>
+		<div class="tablenav bottom">
+			<nav class="tablenav-pages" aria-label="<?php echo esc_attr( $label ); ?>">
+				<span class="displaying-num">
+					<?php
+					/* translators: 1: first entry shown, 2: last entry shown, 3: total entries */
+					echo esc_html( sprintf( __( '%1$s–%2$s of %3$s', 'disable-json-api' ), number_format_i18n( ( $paged - 1 ) * $per_page + 1 ), number_format_i18n( min( $total, $paged * $per_page ) ), number_format_i18n( $total ) ) );
+					?>
+				</span>
+				<span class="pagination-links">
+					<?php if ( $paged > 1 ) : ?>
+						<a class="prev-page button" href="<?php echo esc_url( $url( $paged - 1 ) ); ?>"><span class="screen-reader-text"><?php esc_html_e( 'Previous page', 'disable-json-api' ); ?></span><span aria-hidden="true">&lsaquo;</span></a>
+					<?php else : ?>
+						<span class="tablenav-pages-navspan button disabled" aria-hidden="true">&lsaquo;</span>
+					<?php endif; ?>
+					<span class="paging-input">
+						<?php
+						/* translators: 1: current page, 2: total pages */
+						echo esc_html( sprintf( __( '%1$s of %2$s', 'disable-json-api' ), number_format_i18n( $paged ), number_format_i18n( $pages ) ) );
+						?>
+					</span>
+					<?php if ( $paged < $pages ) : ?>
+						<a class="next-page button" href="<?php echo esc_url( $url( $paged + 1 ) ); ?>"><span class="screen-reader-text"><?php esc_html_e( 'Next page', 'disable-json-api' ); ?></span><span aria-hidden="true">&rsaquo;</span></a>
+					<?php else : ?>
+						<span class="tablenav-pages-navspan button disabled" aria-hidden="true">&rsaquo;</span>
+					<?php endif; ?>
+				</span>
+			</nav>
+		</div>
+		<?php
+	}
+
+	/**
 	 * Prints the page. WordPress has already checked the capability before calling this.
 	 */
 	public static function render() {

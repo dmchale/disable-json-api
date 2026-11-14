@@ -12,10 +12,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The Settings tab ("Settings tab details"). So far only "Settings that couldn't be used"
- * (6.6), shown at the top while that backup exists, with Download and Delete.
+ * The Settings tab ("Settings tab details"): "Settings that couldn't be used" (6.6) at
+ * the top while that backup exists, Preferences, and History.
  */
 final class Settings_Tab {
+
+	/**
+	 * History rows per page.
+	 */
+	const HISTORY_PER_PAGE = 5;
 
 	/**
 	 * The admin-post action, and its nonce action, that downloads the unusable settings.
@@ -141,6 +146,7 @@ final class Settings_Tab {
 			self::render_unusable( $unusable );
 		}
 		self::render_preferences();
+		self::render_history();
 		?>
 		<p><?php esc_html_e( 'The rest of this tab is not built yet.', 'disable-json-api' ); ?></p>
 		<?php
@@ -158,7 +164,7 @@ final class Settings_Tab {
 		);
 		?>
 		<h2><?php esc_html_e( 'Preferences', 'disable-json-api' ); ?></h2>
-		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-dra-guard>
 			<input type="hidden" name="action" value="<?php echo esc_attr( self::PREFERENCES ); ?>">
 			<?php wp_nonce_field( self::PREFERENCES ); ?>
 			<div class="dra-box">
@@ -194,6 +200,255 @@ final class Settings_Tab {
 			<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Save changes', 'disable-json-api' ); ?></button></p>
 		</form>
 		<?php
+	}
+
+	/**
+	 * History's rows, newest first ("Settings tab details"): one per numbered version,
+	 * from the one in use down to the oldest kept, each with how it was made and what that changed.
+	 *
+	 * @return array[] Each array( 'n' => version number, 'at' => time or null, 'by' => text, 'changes' => lines of text ).
+	 */
+	public static function history_rows() {
+		$versions = array( Settings::current_version() + array( 'settings' => Settings::load() ) );
+		foreach ( Settings::revisions() as $revision ) {
+			// The version this save made isn't kept when it couldn't be used later (6.6): show it, unreadable.
+			if ( end( $versions )['n'] > $revision['n'] + 1 ) {
+				$versions[] = array(
+					'n'      => $revision['n'] + 1,
+					'at'     => $revision['at'],
+					'user'   => (int) ( $revision['user'] ?? 0 ),
+					'source' => (string) ( $revision['source'] ?? '' ),
+				);
+			}
+			$versions[] = array(
+				'n'        => $revision['n'],
+				'at'       => $revision['made']['at'] ?? null,
+				'user'     => (int) ( $revision['made']['user'] ?? 0 ),
+				'source'   => (string) ( $revision['made']['source'] ?? '' ),
+				'settings' => $revision['settings'],
+			);
+		}
+
+		$unusable = Settings::unusable();
+		$rows     = array();
+		foreach ( $versions as $i => $version ) {
+			$before = $versions[ $i + 1 ] ?? null;
+			$before = $before && $before['n'] === $version['n'] - 1 ? $before : null;
+			if ( ! array_key_exists( 'settings', $version ) ) {
+				$changes = array( __( 'These settings couldn\'t be used later, so they weren\'t kept', 'disable-json-api' ) );
+			} elseif ( 'automatic' === $version['source'] ) {
+				$changes = array(
+					$unusable && (int) $unusable['at'] === $version['at']
+						? self::automatic_change( $unusable )
+						: __( 'Went back to an earlier version, because the saved settings couldn\'t be used', 'disable-json-api' ),
+				);
+			} elseif ( 'migration' === $version['source'] ) {
+				$changes = array( __( 'Carried over from version 1.x of the plugin', 'disable-json-api' ) );
+			} elseif ( 'install' === $version['source'] ) {
+				$changes = array( __( 'Starting settings', 'disable-json-api' ) );
+			} else {
+				$changes = $before
+					? self::changes( $before['settings'] ?? null, $version['settings'] )
+					: array( __( 'What changed isn\'t shown: the version before this one is no longer kept', 'disable-json-api' ) );
+				$source  = self::source_label( $version['source'] );
+				if ( '' !== $source ) {
+					$changes[ count( $changes ) - 1 ] .= ' ' . $source;
+				}
+			}
+			$rows[] = array(
+				'n'       => $version['n'],
+				'at'      => $version['at'],
+				'by'      => self::made_by( $version ),
+				'changes' => $changes,
+			);
+		}
+		return $rows;
+	}
+
+	/**
+	 * Who made a version: "Automatic" for the restore, nobody for the start, otherwise the user.
+	 *
+	 * @param array $version A version, as history_rows() builds it.
+	 * @return string
+	 */
+	private static function made_by( array $version ) {
+		if ( 'automatic' === $version['source'] ) {
+			return __( 'Automatic', 'disable-json-api' );
+		}
+		if ( ! $version['user'] ) {
+			return '';
+		}
+		$user = get_userdata( $version['user'] );
+		return $user ? $user->display_name : __( 'A deleted user', 'disable-json-api' );
+	}
+
+	/**
+	 * What a save changed, one fixed text per change, with the people it changed for in front. Changes
+	 * that read the same for several roles share one line, e.g. "Editor, Subscriber: default is now …".
+	 *
+	 * @param mixed $before Settings before the save.
+	 * @param mixed $after  Settings after it.
+	 * @return string[]
+	 */
+	public static function changes( $before, $after ) {
+		if ( ! Settings::usable( $before ) || ! Settings::usable( $after ) ) {
+			return array( __( 'One of these versions can\'t be read, so what changed can\'t be shown', 'disable-json-api' ) );
+		}
+
+		$names   = array_map( 'translate_user_role', wp_roles()->get_names() );
+		$modes   = Rules_Tab::modes();
+		$who     = array( 'logged_out' => __( 'Logged-out visitors', 'disable-json-api' ) );
+		$entries = array(
+			// No logged-out rules (lockdown) blocks everything, so it reads as "Block all except what I allow".
+			'logged_out' => array( $before['logged_out'] ?? array( 'default' => false ), $after['logged_out'] ?? array( 'default' => false ) ),
+		);
+		$roles_b = is_array( $before['roles'] ?? null ) ? $before['roles'] : array();
+		$roles_a = is_array( $after['roles'] ?? null ) ? $after['roles'] : array();
+		foreach ( array_keys( $roles_b + $roles_a ) as $slug ) {
+			$who[ 'role:' . $slug ]     = $names[ $slug ] ?? $slug;
+			$entries[ 'role:' . $slug ] = array( $roles_b[ $slug ] ?? null, $roles_a[ $slug ] ?? null );
+		}
+
+		$lines = array(); // Change text => who it's for.
+		foreach ( $entries as $key => list( $b, $a ) ) {
+			if ( $b === $a ) {
+				continue;
+			}
+			if ( null === $a ) {
+				$lines[ __( 'no longer configured (full access)', 'disable-json-api' ) ][] = $who[ $key ];
+				continue;
+			}
+			if ( null === $b || Rules_Tab::mode( $b ) !== Rules_Tab::mode( $a ) ) {
+				/* translators: %s: a default, e.g. "Block all except what I allow" */
+				$lines[ sprintf( __( 'default is now "%s"', 'disable-json-api' ), $modes[ Rules_Tab::mode( $a ) ] ) ][] = $who[ $key ];
+			}
+			$count = self::rules_changed( is_array( $b ) ? $b : array(), is_array( $a ) ? $a : array() );
+			if ( $count ) {
+				/* translators: %s: number of rules */
+				$lines[ sprintf( _n( '%s rule changed', '%s rules changed', $count, 'disable-json-api' ), number_format_i18n( $count ) ) ][] = $who[ $key ];
+			}
+		}
+
+		$out = array();
+		foreach ( $lines as $change => $whos ) {
+			/* translators: 1: who it changed for, e.g. "Editor, Subscriber", 2: what changed */
+			$out[] = sprintf( __( '%1$s: %2$s', 'disable-json-api' ), implode( ', ', $whos ), $change );
+		}
+		return $out ? $out : array( __( 'No change to who can reach what', 'disable-json-api' ) );
+	}
+
+	/**
+	 * How many group, family and endpoint rules differ between two rule sets: added, removed or flipped.
+	 *
+	 * @param array $before One role's rules before.
+	 * @param array $after  The same role's rules after.
+	 * @return int
+	 */
+	private static function rules_changed( array $before, array $after ) {
+		$count = 0;
+		foreach ( array( 'namespaces', 'prefixes', 'routes' ) as $level ) {
+			$b = is_array( $before[ $level ] ?? null ) ? $before[ $level ] : array();
+			$a = is_array( $after[ $level ] ?? null ) ? $after[ $level ] : array();
+			foreach ( array_keys( $b + $a ) as $key ) {
+				$count += ( $b[ $key ] ?? null ) !== ( $a[ $key ] ?? null ) ? 1 : 0;
+			}
+		}
+		return $count;
+	}
+
+	/**
+	 * Where a save was made, shown after what it changed; nothing for the Rules tab, the usual place.
+	 *
+	 * @param string $source Settings::save()'s source key.
+	 * @return string
+	 */
+	private static function source_label( $source ) {
+		$labels = array(
+			'overview'       => __( '(from Overview)', 'disable-json-api' ),
+			'denied'         => __( '(from Denied)', 'disable-json-api' ),
+			'lockdown-reset' => __( '(from the lockdown notice)', 'disable-json-api' ),
+		);
+		return $labels[ $source ] ?? '';
+	}
+
+	/**
+	 * The "Automatic" row's text: what replaced the settings that couldn't be used (6.6).
+	 *
+	 * @param array $unusable Settings::unusable().
+	 * @return string
+	 */
+	private static function automatic_change( array $unusable ) {
+		switch ( $unusable['in_use'] ) {
+			case 'revision':
+				return sprintf(
+					/* translators: %s: date and time */
+					__( 'Went back to the settings in use until %s, because the saved settings couldn\'t be used', 'disable-json-api' ),
+					wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $unusable['revision_at'] )
+				);
+			case '1x':
+				return __( 'Carried your version 1 settings over again, because the saved settings couldn\'t be used', 'disable-json-api' );
+			case 'strict':
+				return __( 'Blocked everything for logged-out visitors, because the saved settings couldn\'t be used', 'disable-json-api' );
+			case 'lockdown':
+				return __( 'Locked down the REST API, because neither the saved settings nor anything in History could be used', 'disable-json-api' );
+			default:
+				return __( 'Went back to the default settings, because the saved settings couldn\'t be used', 'disable-json-api' );
+		}
+	}
+
+	/**
+	 * Prints History: a read-only list for now, 5 rows per page, newest first.
+	 */
+	private static function render_history() {
+		$rows = self::history_rows();
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only picks the page shown.
+		$paged  = isset( $_GET['history_page'] ) ? absint( $_GET['history_page'] ) : 1;
+		$pages  = max( 1, (int) ceil( count( $rows ) / self::HISTORY_PER_PAGE ) );
+		$paged  = min( $pages, max( 1, $paged ) );
+		$first  = ( $paged - 1 ) * self::HISTORY_PER_PAGE;
+		$shown  = array_slice( $rows, $first, self::HISTORY_PER_PAGE );
+		$format = get_option( 'date_format' ) . ' ' . get_option( 'time_format' );
+		?>
+		<h2 id="dra-history"><?php esc_html_e( 'History', 'disable-json-api' ); ?></h2>
+		<p class="dra-desc"><?php esc_html_e( 'Every change to your rules is kept here, newest first.', 'disable-json-api' ); ?></p>
+		<div class="dra-scroll">
+		<table class="widefat striped dra-history">
+			<thead>
+				<tr>
+					<th scope="col"><?php esc_html_e( 'Version', 'disable-json-api' ); ?></th>
+					<th scope="col"><?php esc_html_e( 'Saved', 'disable-json-api' ); ?></th>
+					<th scope="col"><?php esc_html_e( 'By', 'disable-json-api' ); ?></th>
+					<th scope="col"><?php esc_html_e( 'What changed', 'disable-json-api' ); ?></th>
+					<th scope="col"><?php esc_html_e( 'Actions', 'disable-json-api' ); ?></th>
+				</tr>
+			</thead>
+			<tbody>
+				<?php foreach ( $shown as $i => $row ) : ?>
+					<tr>
+						<td><?php echo esc_html( number_format_i18n( $row['n'] ) ); ?></td>
+						<td><?php echo null === $row['at'] ? '' : esc_html( wp_date( $format, $row['at'] ) ); ?></td>
+						<td><?php echo esc_html( $row['by'] ); ?></td>
+						<td><?php echo implode( '<br>', array_map( 'esc_html', $row['changes'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- each line escaped. ?></td>
+						<td>
+							<?php if ( 0 === $first + $i ) : ?>
+								<span class="dra-current"><?php esc_html_e( 'Current', 'disable-json-api' ); ?></span>
+							<?php endif; ?>
+						</td>
+					</tr>
+				<?php endforeach; ?>
+			</tbody>
+		</table>
+		</div>
+		<?php
+		Admin::render_pager(
+			count( $rows ),
+			self::HISTORY_PER_PAGE,
+			$paged,
+			__( 'History pages', 'disable-json-api' ),
+			function ( $page ) {
+				return add_query_arg( 'history_page', $page, Admin::url( 'settings' ) ) . '#dra-history';
+			}
+		);
 	}
 
 	/**

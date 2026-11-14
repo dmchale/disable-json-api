@@ -146,7 +146,7 @@ final class Notices {
 			wp_die( esc_html__( 'Sorry, you are not allowed to change these settings.', 'disable-json-api' ), 403 );
 		}
 		if ( Settings::is_lockdown( Settings::load() ) ) {
-			Settings::save( Settings::defaults() );
+			Settings::save( Settings::defaults(), 'lockdown-reset' );
 		}
 		Admin::redirect( 'lockdown-reset' );
 	}

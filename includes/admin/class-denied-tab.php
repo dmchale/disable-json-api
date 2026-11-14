@@ -227,7 +227,15 @@ final class Denied_Tab {
 		<p class="dra-desc"><?php esc_html_e( 'Often bots probing your site. Allow only what your site needs.', 'disable-json-api' ); ?></p>
 		<?php
 		self::render_table( array_slice( $visits, ( self::$paged - 1 ) * self::PER_PAGE, self::PER_PAGE ), 'visitors', '' === self::$view ? __( 'No logged-out visitors have been blocked.', 'disable-json-api' ) : __( 'No ignored entries for logged-out visitors.', 'disable-json-api' ) );
-		self::render_pager( count( $visits ), self::$paged, $pages );
+		Admin::render_pager(
+			count( $visits ),
+			self::PER_PAGE,
+			self::$paged,
+			__( 'Logged-out visitors pages', 'disable-json-api' ),
+			function ( $page ) {
+				return self::url( self::sort_args( self::$sorts ) + array( 'paged' => $page ) );
+			}
+		);
 	}
 
 	/**
@@ -476,51 +484,5 @@ final class Denied_Tab {
 			$lines[] = '<span class="dra-reason">' . esc_html( $text ) . '</span>';
 		}
 		return $lines ? implode( '<br>', $lines ) : '&mdash;';
-	}
-
-	/**
-	 * Prints the logged-out list's pager, in core's list-table markup.
-	 *
-	 * @param int $total Entries in the list.
-	 * @param int $paged Current page.
-	 * @param int $pages Pages.
-	 */
-	private static function render_pager( $total, $paged, $pages ) {
-		if ( $pages < 2 ) {
-			return;
-		}
-		$url = function ( $page ) {
-			return self::url( self::sort_args( self::$sorts ) + array( 'paged' => $page ) );
-		};
-		?>
-		<div class="tablenav bottom">
-			<nav class="tablenav-pages" aria-label="<?php esc_attr_e( 'Logged-out visitors pages', 'disable-json-api' ); ?>">
-				<span class="displaying-num">
-					<?php
-					/* translators: 1: first entry shown, 2: last entry shown, 3: total entries */
-					echo esc_html( sprintf( __( '%1$s–%2$s of %3$s', 'disable-json-api' ), number_format_i18n( ( $paged - 1 ) * self::PER_PAGE + 1 ), number_format_i18n( min( $total, $paged * self::PER_PAGE ) ), number_format_i18n( $total ) ) );
-					?>
-				</span>
-				<span class="pagination-links">
-					<?php if ( $paged > 1 ) : ?>
-						<a class="prev-page button" href="<?php echo esc_url( $url( $paged - 1 ) ); ?>"><span class="screen-reader-text"><?php esc_html_e( 'Previous page', 'disable-json-api' ); ?></span><span aria-hidden="true">&lsaquo;</span></a>
-					<?php else : ?>
-						<span class="tablenav-pages-navspan button disabled" aria-hidden="true">&lsaquo;</span>
-					<?php endif; ?>
-					<span class="paging-input">
-						<?php
-						/* translators: 1: current page, 2: total pages */
-						echo esc_html( sprintf( __( '%1$s of %2$s', 'disable-json-api' ), number_format_i18n( $paged ), number_format_i18n( $pages ) ) );
-						?>
-					</span>
-					<?php if ( $paged < $pages ) : ?>
-						<a class="next-page button" href="<?php echo esc_url( $url( $paged + 1 ) ); ?>"><span class="screen-reader-text"><?php esc_html_e( 'Next page', 'disable-json-api' ); ?></span><span aria-hidden="true">&rsaquo;</span></a>
-					<?php else : ?>
-						<span class="tablenav-pages-navspan button disabled" aria-hidden="true">&rsaquo;</span>
-					<?php endif; ?>
-				</span>
-			</nav>
-		</div>
-		<?php
 	}
 }

@@ -53,18 +53,21 @@ final class Settings {
 	 * Stores new settings, first keeping the settings they replace as a revision (6.6). A save that
 	 * changes nothing writes nothing, not even a revision.
 	 *
-	 * Each revision is array( 'at' => time of this save, 'user' => who made it, 'settings' => what it
-	 * replaced ); the settings carry their own `schema`.
+	 * Each revision is array( 'at' => time of this save, 'user' => who made it, 'source' => where it was
+	 * made, 'settings' => what it replaced, 'n' => that version's number, 'made' => how that version
+	 * was made, as current_version() gives it ); the settings carry their own `schema`.
 	 *
-	 * @param array $settings The new settings.
+	 * @param array  $settings The new settings.
+	 * @param string $source   Where the save was made, a fixed key, e.g. 'rules', 'overview' or 'lockdown-reset'.
 	 * @return bool False when nothing changed.
 	 */
-	public static function save( array $settings ) {
+	public static function save( array $settings, $source ) {
 		$previous = self::load();
 		if ( $previous === $settings ) {
 			return false;
 		}
 
+		$made      = self::current_version();
 		$revisions = get_option( self::OPTION_REVISIONS, array() );
 		$revisions = is_array( $revisions ) ? $revisions : array();
 		array_unshift(
@@ -72,7 +75,10 @@ final class Settings {
 			array(
 				'at'       => time(),
 				'user'     => get_current_user_id(),
+				'source'   => $source,
 				'settings' => $previous,
+				'n'        => $made['n'],
+				'made'     => array_diff_key( $made, array( 'n' => 0 ) ),
 			)
 		);
 		update_option( self::OPTION_REVISIONS, array_slice( $revisions, 0, self::revisions_to_keep() ), false );
@@ -129,8 +135,81 @@ final class Settings {
 	 * @param mixed $value Stored value.
 	 * @return bool
 	 */
-	private static function usable( $value ) {
+	public static function usable( $value ) {
 		return is_array( $value ) && isset( $value['schema'] ) && is_int( $value['schema'] ) && $value['schema'] <= self::SCHEMA;
+	}
+
+	/**
+	 * The kept revisions, newest first, leaving out any entry too broken to show. Entries saved before
+	 * versions were numbered get numbers by position and no 'made'.
+	 *
+	 * @return array[]
+	 */
+	public static function revisions() {
+		$revisions = get_option( self::OPTION_REVISIONS, array() );
+		$revisions = array_values(
+			array_filter(
+				is_array( $revisions ) ? $revisions : array(),
+				function ( $revision ) {
+					return is_array( $revision ) && is_int( $revision['at'] ?? null ) && array_key_exists( 'settings', $revision );
+				}
+			)
+		);
+		foreach ( $revisions as $i => &$revision ) {
+			$revision['n'] = is_int( $revision['n'] ?? null ) ? $revision['n'] : count( $revisions ) - $i;
+			if ( ! is_array( $revision['made'] ?? null ) ) {
+				$revision['made'] = 1 === $revision['n'] ? self::origin( $revision['settings'] ) : array();
+			}
+		}
+		return $revisions;
+	}
+
+	/**
+	 * How version 1 was made, from the settings themselves: carried over from 1.x, or installed.
+	 *
+	 * @param mixed $settings Version 1's settings.
+	 * @return array array( 'at' => time or null, 'user' => 0, 'source' => 'migration' or 'install' ).
+	 */
+	private static function origin( $settings ) {
+		$migrated = is_int( $settings['migration']['at'] ?? null );
+		return array(
+			'at'     => $migrated ? $settings['migration']['at'] : ( is_int( $settings['installed'] ?? null ) ? $settings['installed'] : null ),
+			'user'   => 0,
+			'source' => $migrated ? 'migration' : 'install',
+		);
+	}
+
+	/**
+	 * The settings in use as a numbered version, and how they were made: array( 'n', 'at' => time or
+	 * null, 'user', 'source' ). Version 1 is how the site started ('migration' from 1.x or 'install');
+	 * each save makes the next number, and so does the automatic restore ('automatic', 6.6).
+	 *
+	 * @return array
+	 */
+	public static function current_version() {
+		$settings  = self::load();
+		$revisions = self::revisions();
+		$unusable  = self::unusable();
+		$latest    = $revisions[0] ?? null;
+
+		// A save in the same second as the automatic restore came after it.
+		if ( $unusable && ( ! $latest || $unusable['at'] > $latest['at'] ) ) {
+			return array(
+				'n'      => $latest ? $latest['n'] + 2 : 1, // The latest save's version is the one that couldn't be used.
+				'at'     => (int) $unusable['at'],
+				'user'   => 0,
+				'source' => 'automatic',
+			);
+		}
+		if ( $latest ) {
+			return array(
+				'n'      => $latest['n'] + 1,
+				'at'     => $latest['at'],
+				'user'   => (int) ( $latest['user'] ?? 0 ),
+				'source' => (string) ( $latest['source'] ?? '' ),
+			);
+		}
+		return array( 'n' => 1 ) + self::origin( $settings );
 	}
 
 	/**
@@ -215,7 +294,10 @@ final class Settings {
 	 * @return array
 	 */
 	private static function first_run( $missing ) {
-		$settings = self::from_scratch( $missing );
+		$settings = self::from_scratch( $missing, $source );
+		if ( '1x' !== $source ) {
+			$settings['installed'] = time(); // Version 1's date in History; a migration has its own.
+		}
 
 		// A failed write (DB error, read-only replica) still enforces this result; the next load retries.
 		add_option( self::OPTION, $settings, '', true );

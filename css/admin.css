@@ -858,3 +858,32 @@
 .dra-radio .dra-desc {
 	margin: 0;
 }
+
+/* Settings tab: History. */
+.dra-history {
+	min-width: 640px;
+}
+
+.dra-history th:nth-child(1) {
+	width: 70px;
+}
+
+.dra-history th:nth-child(2) {
+	width: 170px;
+}
+
+.dra-history th:nth-child(3) {
+	width: 140px;
+}
+
+.dra-history th:nth-child(5) {
+	width: 120px;
+}
+
+.dra-current {
+	display: inline-block;
+	padding: 0 6px;
+	border: 1px solid #c3c4c7;
+	border-radius: 2px;
+	font-size: 12px;
+}

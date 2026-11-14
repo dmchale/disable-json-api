@@ -276,4 +276,156 @@ class Test_Settings_Tab extends WP_UnitTestCase {
 		$location = $this->call( 'handle_download_unusable', wp_create_nonce( Settings_Tab::DOWNLOAD_UNUSABLE ) );
 		$this->assertStringContainsString( 'dra_notice=unusable-gone', $location );
 	}
+
+	/**
+	 * Starts History from a fresh install on these settings, with nothing kept and no backup.
+	 *
+	 * @param array|null $settings Version 1; the defaults, installed at 1000000000, when null.
+	 */
+	private function fresh_history( $settings = null ) {
+		update_option( Settings::OPTION, $settings ?? Settings::defaults() + array( 'installed' => 1000000000 ) );
+		delete_option( Settings::OPTION_REVISIONS );
+		delete_option( Settings::OPTION_UNUSABLE );
+	}
+
+	/**
+	 * Before any save, History shows version 1: how the site started, dated by the install or the migration.
+	 */
+	public function test_history_version_1() {
+		$this->fresh_history();
+		$rows = Settings_Tab::history_rows();
+		$this->assertCount( 1, $rows );
+		$this->assertSame( 1, $rows[0]['n'] );
+		$this->assertSame( 1000000000, $rows[0]['at'] );
+		$this->assertSame( '', $rows[0]['by'] );
+		$this->assertSame( array( 'Starting settings' ), $rows[0]['changes'] );
+		$this->assertStringContainsString( 'class="dra-current"', $this->render() );
+
+		$this->fresh_history(
+			Settings::strict_defaults() + array(
+				'migration' => array(
+					'at'   => 1100000000,
+					'hash' => 'x',
+				),
+			)
+		);
+		$rows = Settings_Tab::history_rows();
+		$this->assertSame( 1100000000, $rows[0]['at'] );
+		$this->assertSame( array( 'Carried over from version 1.x of the plugin' ), $rows[0]['changes'] );
+	}
+
+	/**
+	 * What changed: a new default, a count of changed rules, roles that changed alike on one line, a
+	 * role no longer configured, and versions that can't be read.
+	 */
+	public function test_changes() {
+		$before = Settings::defaults();
+		$after  = $before;
+
+		$after['logged_out'] = array(
+			'default' => false,
+			'routes'  => array( '/wp/v2/posts' => true ),
+		);
+		$after['roles']      = array(
+			'editor'     => array(
+				'default' => true,
+				'all'     => true,
+			),
+			'subscriber' => array(
+				'default' => true,
+				'all'     => true,
+			),
+		);
+		$this->assertSame(
+			array(
+				'Logged-out visitors: default is now "Block all except what I allow"',
+				'Logged-out visitors: 2 rules changed',
+				'Editor, Subscriber: default is now "Allow everything"',
+			),
+			Settings_Tab::changes( $before, $after )
+		);
+
+		$this->assertSame( array( 'Editor, Subscriber: no longer configured (full access)' ), Settings_Tab::changes( $after, array( 'roles' => array() ) + $after ) );
+		$this->assertSame( array( 'No change to who can reach what' ), Settings_Tab::changes( $before, $before ) );
+		$this->assertStringContainsString( 'can&#039;t be read', esc_html( Settings_Tab::changes( 'garbage', $before )[0] ) );
+	}
+
+	/**
+	 * Each save makes the next numbered version, with who made it, where, and what it changed.
+	 */
+	public function test_history_rows() {
+		$this->fresh_history();
+		$admin = wp_get_current_user();
+		Settings::save( Settings::strict_defaults(), 'overview' );
+		Settings::save( Settings::defaults(), 'rules' );
+
+		$rows = Settings_Tab::history_rows();
+		$this->assertSame( array( 3, 2, 1 ), array_column( $rows, 'n' ) );
+		$this->assertSame( $admin->display_name, $rows[0]['by'] );
+		$this->assertSame( array( 'Logged-out visitors: default is now "Allow all except what I block"', 'Logged-out visitors: 1 rule changed' ), $rows[0]['changes'] );
+		$this->assertStringEndsWith( '(from Overview)', end( $rows[1]['changes'] ) );
+		$this->assertSame( array( 'Starting settings' ), $rows[2]['changes'] );
+		$this->assertSame( 1000000000, $rows[2]['at'] );
+
+		$html = $this->render();
+		$this->assertStringNotContainsString( 'versions kept', $html );
+		$this->assertSame( 1, substr_count( $html, 'class="dra-current"' ) );
+	}
+
+	/**
+	 * Once the oldest versions are no longer kept, numbers stay put, and the oldest kept version
+	 * still shows when and by whom it was made, just not what it changed.
+	 */
+	public function test_history_numbers_survive_trimming() {
+		$this->fresh_history();
+		Preferences::set( array( 'revisions' => 2 ) );
+		Settings::save( Settings::strict_defaults(), 'rules' );
+		Settings::save( Settings::defaults(), 'overview' );
+		Settings::save( Settings::strict_defaults(), 'rules' );
+
+		$rows = Settings_Tab::history_rows();
+		$this->assertSame( array( 4, 3, 2 ), array_column( $rows, 'n' ) );
+		$this->assertSame( wp_get_current_user()->display_name, $rows[2]['by'] );
+		$this->assertNotNull( $rows[2]['at'] );
+		$this->assertStringStartsWith( 'What changed isn&#039;t shown', esc_html( $rows[2]['changes'][0] ) );
+	}
+
+	/**
+	 * The automatic restore is a numbered version of its own, without writing to History; the version
+	 * before it, which couldn't be used, shows as not kept.
+	 */
+	public function test_history_automatic_version() {
+		Settings::load(); // Restores the revision from set_up() (saved before versions were numbered: 1).
+		$this->assertCount( 1, Settings::revisions(), 'The restore writes no revision.' );
+
+		$rows = Settings_Tab::history_rows();
+		$this->assertSame( array( 3, 2, 1 ), array_column( $rows, 'n' ) );
+		$this->assertSame( 'Automatic', $rows[0]['by'] );
+		$this->assertStringContainsString( 'Went back to the settings in use until', $rows[0]['changes'][0] );
+		$this->assertSame( array( 'These settings couldn\'t be used later, so they weren\'t kept' ), $rows[1]['changes'] );
+
+		// A save after the restore records it as how the version it replaced was made.
+		Settings::save( Settings::defaults(), 'rules' );
+		$this->assertSame( 'automatic', Settings::revisions()[0]['made']['source'] );
+		$this->assertSame( array( 4, 3, 2, 1 ), array_column( Settings_Tab::history_rows(), 'n' ) );
+	}
+
+	/**
+	 * 5 rows per page, with core's pager linking back to History.
+	 */
+	public function test_history_pages() {
+		$this->fresh_history();
+		foreach ( range( 1, 6 ) as $i ) {
+			Settings::save( 0 === $i % 2 ? Settings::defaults() : Settings::strict_defaults(), 'rules' );
+		}
+		$html = $this->render();
+		$this->assertSame( 5, substr_count( $html, '<tr>' ) - 1 );
+		$this->assertStringContainsString( 'History pages', $html );
+		$this->assertStringContainsString( 'history_page=2#dra-history', $html );
+
+		$html = $this->render( array( 'history_page' => '2' ) );
+		$this->assertSame( 2, substr_count( $html, '<tr>' ) - 1 );
+		$this->assertStringContainsString( 'Starting settings', $html );
+		$this->assertStringNotContainsString( 'class="dra-current"', $html );
+	}
 }
