@@ -252,7 +252,11 @@ final class Settings_Tab {
 					</div>
 				</div>
 			</div>
-			<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Save changes', 'disable-json-api' ); ?></button></p>
+			<p class="dra-line">
+				<button type="submit" class="button button-primary"><?php esc_html_e( 'Save changes', 'disable-json-api' ); ?></button>
+				<?php // Filled by admin.js while the form has unsaved changes; a live region, so it's announced. ?>
+				<span class="dra-caution" role="status" data-dra-unsaved-note="<?php esc_attr_e( 'You have unsaved changes', 'disable-json-api' ); ?>"></span>
+			</p>
 		</form>
 		<?php
 	}

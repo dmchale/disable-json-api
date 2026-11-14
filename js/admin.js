@@ -76,6 +76,24 @@
 			return 'defaultValue' in field && field.value !== field.defaultValue;
 		} );
 	}
+	// A guarded form's unsaved-changes note (e.g. beside Preferences' Save) shows only while something changed.
+	function noteChanges( guarded ) {
+		var note = guarded.querySelector( '[data-dra-unsaved-note]' );
+		if ( note ) {
+			note.textContent = changed( guarded ) ? note.getAttribute( 'data-dra-unsaved-note' ) : '';
+		}
+	}
+	[ 'input', 'change', 'reset' ].forEach( function ( type ) {
+		document.addEventListener( type, function ( event ) {
+			var guarded = event.target.closest && event.target.closest( 'form[data-dra-guard]' );
+			if ( guarded ) {
+				// The reset event fires before the fields go back, so wait a tick.
+				window.setTimeout( function () {
+					noteChanges( guarded );
+				} );
+			}
+		} );
+	} );
 	var leaving = false;
 	document.addEventListener( 'submit', function ( event ) {
 		leaving = leaving || ( ! event.defaultPrevented && event.target.hasAttribute( 'data-dra-guard' ) );
