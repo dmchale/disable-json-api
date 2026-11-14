@@ -104,9 +104,8 @@ final class Settings {
 	/**
 	 * The settings to enforce.
 	 *
-	 * Shortcut: there are no revisions yet, so unusable settings skip fallback steps 1 (restore the
-	 * latest usable revision) and 4 (lockdown when none is usable), and no notice is shown. Add them
-	 * when revisions land (6.6).
+	 * Shortcut: unusable settings skip fallback step 4 (lockdown when History has entries but none is
+	 * usable) and fall through to steps 2 and 3, and no notice is shown. Add both with the notices (6.6).
 	 *
 	 * @return array
 	 */
@@ -120,11 +119,36 @@ final class Settings {
 			return self::first_run( $missing );
 		}
 
-		if ( ! is_array( $stored ) || ! isset( $stored['schema'] ) || ! is_int( $stored['schema'] ) || $stored['schema'] > self::SCHEMA ) {
+		if ( ! self::usable( $stored ) ) {
 			return self::set_aside( $missing );
 		}
 
 		return $stored;
+	}
+
+	/**
+	 * Whether a stored value is settings this code can read: an array with a schema no newer than ours (6.6).
+	 *
+	 * @param mixed $value Stored value.
+	 * @return bool
+	 */
+	private static function usable( $value ) {
+		return is_array( $value ) && isset( $value['schema'] ) && is_int( $value['schema'] ) && $value['schema'] <= self::SCHEMA;
+	}
+
+	/**
+	 * The settings in the newest revision this code can read (fallback step 1, 6.6).
+	 *
+	 * @return array|null Null when there's none.
+	 */
+	private static function latest_usable_revision() {
+		$revisions = get_option( self::OPTION_REVISIONS, array() );
+		foreach ( is_array( $revisions ) ? $revisions : array() as $revision ) {
+			if ( self::usable( $revision['settings'] ?? null ) ) {
+				return $revision['settings'];
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -142,7 +166,7 @@ final class Settings {
 		// get_option() can't return a value that doesn't unserialize, so read the stored bytes.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the raw row, once, only when the settings are unusable.
 		$raw      = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::OPTION ) );
-		$settings = self::from_scratch( $missing );
+		$settings = self::latest_usable_revision() ?? self::from_scratch( $missing );
 
 		if ( null !== $raw ) {
 			update_option( self::OPTION_UNUSABLE, $raw, false );

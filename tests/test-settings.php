@@ -344,6 +344,63 @@ class Test_Settings extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Unusable settings are restored from the newest revision this code can read, skipping newer-schema
+	 * ones, and the restored settings are stored (6.6, fallback step 1).
+	 */
+	public function test_unusable_restored_from_latest_usable_revision() {
+		add_option( Settings::OPTION_1X, array( 'roles' => array( 'none' => array( 'default_allow' => true ) ) ) );
+		$future = array( 'schema' => Settings::SCHEMA + 1 );
+		$older  = Settings::strict_defaults();
+		$oldest = Settings::defaults();
+		add_option(
+			Settings::OPTION_REVISIONS,
+			array(
+				array(
+					'at'       => 3,
+					'user'     => 1,
+					'settings' => $future,
+				),
+				array(
+					'at'       => 2,
+					'user'     => 1,
+					'settings' => $older,
+				),
+				array(
+					'at'       => 1,
+					'user'     => 1,
+					'settings' => $oldest,
+				),
+			)
+		);
+		$this->store_raw( 'a:2:{i:0;}' );
+
+		$this->assertSame( $older, Settings::load() );
+		$this->assertSame( $older, get_option( Settings::OPTION ) );
+		$this->assertSame( 'a:2:{i:0;}', get_option( Settings::OPTION_UNUSABLE ) );
+	}
+
+	/**
+	 * With no usable revision, the later steps still apply.
+	 *
+	 * Shortcut: this pins today's behaviour; step 4 (lockdown) replaces it, so this test changes then.
+	 */
+	public function test_no_usable_revision_falls_through() {
+		add_option(
+			Settings::OPTION_REVISIONS,
+			array(
+				array(
+					'at'       => 1,
+					'user'     => 1,
+					'settings' => 'garbage',
+				),
+			)
+		);
+		$this->store_raw( 'a:2:{i:0;}' );
+
+		$this->assertSame( Settings::defaults(), Settings::load() );
+	}
+
+	/**
 	 * A save keeps what it replaced as the newest revision, with when and who, and the revisions aren't
 	 * autoloaded (6.6).
 	 */
