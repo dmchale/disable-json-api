@@ -48,6 +48,7 @@ class Test_Uninstall extends WP_UnitTestCase {
 		set_transient( 'unrelated_transient', 'kept', 600 );
 		$user = self::factory()->user->create();
 		update_user_meta( $user, 'disable_rest_api_dismissed_notices', array( 'x' => '1' ) );
+		update_user_meta( $user, 'disable_rest_api_user_preferences', array( 'ask_ignore' => false ) );
 
 		$other = is_multisite() ? self::factory()->blog->create() : null;
 		if ( $other ) {
@@ -65,6 +66,7 @@ class Test_Uninstall extends WP_UnitTestCase {
 		$this->assertSame( 'kept', get_option( 'unrelated_option' ) );
 		$this->assertSame( 'kept', get_transient( 'unrelated_transient' ) );
 		$this->assertSame( '', get_user_meta( $user, 'disable_rest_api_dismissed_notices', true ), 'Notice dismissals should be deleted.' );
+		$this->assertSame( '', get_user_meta( $user, 'disable_rest_api_user_preferences', true ), 'Admins\' own preferences should be deleted.' );
 
 		if ( $other ) {
 			switch_to_blog( $other );

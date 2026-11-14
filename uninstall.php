@@ -46,3 +46,4 @@ if ( is_multisite() ) {
 
 // Users are shared by the whole network, so once.
 delete_metadata( 'user', 0, 'disable_rest_api_dismissed_notices', '', true );
+delete_metadata( 'user', 0, 'disable_rest_api_user_preferences', '', true );

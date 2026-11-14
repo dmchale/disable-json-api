@@ -199,6 +199,20 @@ class Test_Denied_Tab extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An admin who turned off "Ask before ignoring" gets no confirmation on Ignore; others still do.
+	 */
+	public function test_ignore_without_asking() {
+		update_option( Denied_Log::OPTION, array( '~logged-out /wp/v2/users' => self::entry( '/wp/v2/users' ) ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertStringContainsString( 'Ignore /wp/v2/users for logged-out visitors?', $this->render() );
+
+		Preferences::set_for_user( array( 'ask_ignore' => false ) );
+		$html = $this->render();
+		$this->assertStringContainsString( 'value="' . Denied_Tab::IGNORE . '"', $html );
+		$this->assertStringNotContainsString( 'Ignore /wp/v2/users for logged-out visitors?', $html );
+	}
+
+	/**
 	 * Ignore needs a valid nonce and an admin.
 	 */
 	public function test_ignore_refused() {

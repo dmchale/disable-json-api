@@ -341,10 +341,16 @@ final class Settings_Tab {
 		if ( in_array( $level, Denied_Log::LEVELS, true ) && Denied_Log::level() !== $level ) {
 			$changes['denied_log'] = $level;
 		}
-		if ( ! $changes ) {
+		$ask = ! empty( $_POST['ask_ignore'] ); // An unticked checkbox isn't posted.
+		if ( ! $changes && Preferences::ask_before_ignoring() === $ask ) {
 			Admin::redirect( 'no-changes', 'settings' );
 		}
-		Preferences::set( $changes );
+		if ( $changes ) {
+			Preferences::set( $changes );
+		}
+		if ( Preferences::ask_before_ignoring() !== $ask ) {
+			Preferences::set_for_user( array( 'ask_ignore' => $ask ) );
+		}
 		Admin::redirect( 'preferences-saved', 'settings' );
 	}
 
@@ -474,6 +480,14 @@ final class Settings_Tab {
 									</span>
 							</p>
 						<?php endforeach; ?>
+					</div>
+				</div>
+				<?php // Labelled "Just for you" so it isn't mistaken for a site setting. ?>
+				<div class="dra-row">
+					<span class="dra-who"><?php esc_html_e( 'Just for you', 'disable-json-api' ); ?></span>
+					<div>
+						<label><input type="checkbox" name="ask_ignore" value="1" aria-describedby="dra-ask-ignore-d"<?php checked( Preferences::ask_before_ignoring() ); ?>> <?php esc_html_e( 'Ask before ignoring an entry on the Denied tab', 'disable-json-api' ); ?></label>
+						<p class="dra-desc" id="dra-ask-ignore-d"><?php esc_html_e( 'This only affects your own account.', 'disable-json-api' ); ?></p>
 					</div>
 				</div>
 			</div>

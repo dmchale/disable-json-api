@@ -224,10 +224,36 @@ class Test_Settings_Tab extends WP_UnitTestCase {
 			array(
 				'revisions'  => (string) Settings::revisions_to_keep(),
 				'denied_log' => 'normal',
+				'ask_ignore' => '1',
 			)
 		);
 		$this->assertStringContainsString( 'dra_notice=no-changes', $url );
 		$this->assertFalse( get_option( Preferences::OPTION ) );
+		$this->assertSame( '', get_user_meta( get_current_user_id(), Preferences::USER_META, true ) );
+	}
+
+	/**
+	 * "Ask before ignoring" is on by default, labelled "Just for you", and unticking it changes only
+	 * that admin's own preference, not the site's or another admin's.
+	 */
+	public function test_ask_before_ignoring_is_per_admin() {
+		$html = $this->render();
+		$this->assertStringContainsString( 'Just for you', $html );
+		$this->assertMatchesRegularExpression( '/name="ask_ignore"[^>]*checked/', $html );
+
+		$url = $this->save_preferences(
+			array(
+				'revisions'  => (string) Settings::revisions_to_keep(),
+				'denied_log' => 'normal',
+			)
+		);
+		$this->assertStringContainsString( 'dra_notice=preferences-saved', $url );
+		$this->assertFalse( Preferences::ask_before_ignoring() );
+		$this->assertFalse( get_option( Preferences::OPTION ), 'Site preferences untouched.' );
+		$this->assertDoesNotMatchRegularExpression( '/name="ask_ignore"[^>]*checked/', $this->render() );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertTrue( Preferences::ask_before_ignoring(), 'Another admin still gets asked.' );
 	}
 
 	/**

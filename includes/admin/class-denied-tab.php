@@ -393,7 +393,8 @@ final class Denied_Tab {
 
 		$ignored = ! empty( $entry['ignored'] );
 		$confirm = '';
-		if ( ! $ignored ) {
+		// The admin's own "Ask before ignoring" preference (Settings tab, Just for you).
+		if ( ! $ignored && Preferences::ask_before_ignoring() ) {
 			$who     = self::is_signed_in( $entry ) ? self::who( $entry, $names ) : __( 'logged-out visitors', 'disable-json-api' );
 			$confirm = sprintf(
 				/* translators: 1: endpoint, e.g. /wp/v2/comments, 2: who it was blocked for, e.g. "logged-out visitors" or "Customer" */
@@ -407,7 +408,7 @@ final class Denied_Tab {
 			// The nonce by hand: wp_nonce_field() would repeat its id on every row.
 			'<form method="post" action="%1$s" class="dra-inline"%2$s><input type="hidden" name="action" value="%3$s"><input type="hidden" name="entry" value="%4$s"><input type="hidden" name="ignore" value="%5$s"><input type="hidden" name="_wpnonce" value="%6$s"><button type="submit" class="button-link">%7$s</button></form>',
 			esc_url( admin_url( 'admin-post.php' ) ),
-			$ignored ? '' : ' data-dra-confirm="' . esc_attr( $confirm ) . '"',
+			'' === $confirm ? '' : ' data-dra-confirm="' . esc_attr( $confirm ) . '"',
 			esc_attr( self::IGNORE ),
 			esc_attr( $key ),
 			$ignored ? '0' : '1',

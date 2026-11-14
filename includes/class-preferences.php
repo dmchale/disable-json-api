@@ -21,6 +21,32 @@ final class Preferences {
 	const OPTION = 'disable_rest_api_preferences';
 
 	/**
+	 * User meta for each admin's own preferences ("Just for you" on the Settings tab).
+	 */
+	const USER_META = 'disable_rest_api_user_preferences';
+
+	/**
+	 * Whether the current admin wants a confirmation before ignoring a Denied entry. On unless they
+	 * turned it off.
+	 *
+	 * @return bool
+	 */
+	public static function ask_before_ignoring() {
+		$mine = get_user_meta( get_current_user_id(), self::USER_META, true );
+		return false !== ( is_array( $mine ) ? ( $mine['ask_ignore'] ?? true ) : true );
+	}
+
+	/**
+	 * Stores the current admin's own preferences, keeping the others.
+	 *
+	 * @param array $values Key => value, already validated.
+	 */
+	public static function set_for_user( array $values ) {
+		$mine = get_user_meta( get_current_user_id(), self::USER_META, true );
+		update_user_meta( get_current_user_id(), self::USER_META, $values + ( is_array( $mine ) ? $mine : array() ) );
+	}
+
+	/**
 	 * One stored preference, unvalidated.
 	 *
 	 * @param string $key Preference key.
