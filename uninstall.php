@@ -13,6 +13,20 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 
 $disable_rest_api_options = array( 'disable_rest_api_rules', 'disable_rest_api_rules_unusable', 'disable_rest_api_rules_revisions', 'disable_rest_api_preferences', 'disable_rest_api_denied_log', 'disable_rest_api_denied_ignored', 'disable_rest_api_options', 'DRA_route_whitelist' );
 
+/**
+ * Deletes the current site's options, and any import an admin uploaded but hadn't confirmed yet
+ * (one transient per admin, `disable_rest_api_import_<user id>`, normally gone within 10 minutes).
+ */
+$disable_rest_api_clean = function () use ( $disable_rest_api_options ) {
+	global $wpdb;
+	array_map( 'delete_option', $disable_rest_api_options );
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- once, on uninstall: transients can't be listed any other way.
+	$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( '_transient_disable_rest_api_import_' ) . '%' ) );
+	foreach ( $names as $name ) {
+		delete_transient( substr( $name, strlen( '_transient_' ) ) ); // Through WordPress, so a cached copy goes too.
+	}
+};
+
 if ( is_multisite() ) {
 	// shortcut: one pass over every site; a very large network may time out. Upgrade if that's ever reported.
 	$disable_rest_api_sites = get_sites(
@@ -23,11 +37,11 @@ if ( is_multisite() ) {
 	);
 	foreach ( $disable_rest_api_sites as $disable_rest_api_site ) {
 		switch_to_blog( $disable_rest_api_site );
-		array_map( 'delete_option', $disable_rest_api_options );
+		$disable_rest_api_clean();
 		restore_current_blog();
 	}
 } else {
-	array_map( 'delete_option', $disable_rest_api_options );
+	$disable_rest_api_clean();
 }
 
 // Users are shared by the whole network, so once.

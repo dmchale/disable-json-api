@@ -53,10 +53,27 @@ final class Settings_Tab {
 	const EXPORT = 'disable_rest_api_export';
 
 	/**
+	 * The admin-post action, and its nonce action, that uploads a settings file to review.
+	 */
+	const IMPORT_UPLOAD = 'disable_rest_api_import_upload';
+
+	/**
+	 * The admin-post action, and its nonce action, that imports (or cancels) the reviewed file.
+	 */
+	const IMPORT = 'disable_rest_api_import';
+
+	/**
+	 * Largest settings file accepted, in bytes: far above any real site's rules.
+	 */
+	const IMPORT_MAX_BYTES = 5 * MB_IN_BYTES;
+
+	/**
 	 * Adds the tab's form handlers.
 	 */
 	public static function register() {
 		add_action( 'admin_post_' . self::EXPORT, array( self::class, 'handle_export' ) );
+		add_action( 'admin_post_' . self::IMPORT_UPLOAD, array( self::class, 'handle_import_upload' ) );
+		add_action( 'admin_post_' . self::IMPORT, array( self::class, 'handle_import' ) );
 		add_action( 'admin_post_' . self::DOWNLOAD_UNUSABLE, array( self::class, 'handle_download_unusable' ) );
 		add_action( 'admin_post_' . self::DELETE_UNUSABLE, array( self::class, 'handle_delete_unusable' ) );
 		add_action( 'admin_post_' . self::PREFERENCES, array( self::class, 'handle_preferences' ) );
@@ -116,6 +133,149 @@ final class Settings_Tab {
 		header( 'Content-Disposition: attachment; filename="' . $name . '"' );
 		echo $contents; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- a JSON download, never HTML.
 		exit;
+	}
+
+	/**
+	 * Reads an export file: its rules cleaned up (import_rules()) with where it came from, or the key of
+	 * the message saying why it can't be imported.
+	 *
+	 * @param string $json The file's contents.
+	 * @return array|string array( 'plugin_version', 'exported_at', 'settings' ), or a message key.
+	 */
+	public static function read_import( $json ) {
+		$file = json_decode( $json, true );
+		if ( ! is_array( $file ) || 'disable-json-api' !== ( $file['plugin'] ?? null ) || ! is_array( $file['settings'] ?? null ) ) {
+			return 'import-invalid';
+		}
+		$schema = $file['settings']['schema'] ?? null;
+		if ( is_int( $schema ) && $schema > Settings::SCHEMA ) {
+			return 'import-newer';
+		}
+		$settings = self::import_rules( $file['settings'] );
+		if ( ! $settings ) {
+			return 'import-invalid';
+		}
+		return array(
+			'plugin_version' => is_string( $file['plugin_version'] ?? null ) ? $file['plugin_version'] : '',
+			'exported_at'    => is_int( $file['exported_at'] ?? null ) ? $file['exported_at'] : null,
+			'settings'       => $settings,
+		);
+	}
+
+	/**
+	 * An imported file's rules with only what the plugin stores (6.1-6.3): a schema, the logged-out
+	 * rules and each role's, every entry keeping only true/false defaults and text-keyed true/false
+	 * rules. Null when they can't be used. A tampered file can't add anything else, and whatever is
+	 * dropped fails closed, as everywhere (6.7).
+	 *
+	 * @param array $raw The file's settings.
+	 * @return array|null
+	 */
+	private static function import_rules( array $raw ) {
+		// Without logged-out rules everyone would be blocked (lockdown); refuse rather than import that.
+		if ( ! is_int( $raw['schema'] ?? null ) || ! is_array( $raw['logged_out'] ?? null ) ) {
+			return null;
+		}
+		$entry = function ( array $rules ) {
+			$clean = array();
+			foreach ( array( 'default', 'all' ) as $key ) {
+				if ( is_bool( $rules[ $key ] ?? null ) ) {
+					$clean[ $key ] = $rules[ $key ];
+				}
+			}
+			foreach ( array( 'namespaces', 'prefixes', 'routes' ) as $level ) {
+				foreach ( is_array( $rules[ $level ] ?? null ) ? $rules[ $level ] : array() as $key => $value ) {
+					if ( is_string( $key ) && '' !== $key && is_bool( $value ) ) {
+						$clean[ $level ][ $key ] = $value;
+					}
+				}
+			}
+			return $clean;
+		};
+
+		$settings = array(
+			'schema'     => $raw['schema'],
+			'logged_out' => $entry( $raw['logged_out'] ),
+			'roles'      => array(),
+		);
+		foreach ( is_array( $raw['roles'] ?? null ) ? $raw['roles'] : array() as $slug => $rules ) {
+			if ( is_string( $slug ) && sanitize_key( $slug ) === $slug && '' !== $slug && is_array( $rules ) ) {
+				$settings['roles'][ $slug ] = $entry( $rules );
+			}
+		}
+		return Settings::usable( $settings ) ? $settings : null;
+	}
+
+	/**
+	 * A plugin version fit to show back in a message: plain version text such as 2.3.0 or 2.0-alpha,
+	 * otherwise ''. It travels in the URL, so nothing else gets through.
+	 *
+	 * @param mixed $version The file's plugin_version, or the URL's import_version.
+	 * @return string
+	 */
+	public static function import_version( $version ) {
+		return is_string( $version ) && preg_match( '/^[0-9][0-9A-Za-z.+-]{0,19}$/', $version ) ? $version : '';
+	}
+
+	/**
+	 * Where the reviewed import waits for the current admin, between upload and confirm.
+	 *
+	 * @return string Transient name.
+	 */
+	private static function import_key() {
+		return 'disable_rest_api_import_' . get_current_user_id();
+	}
+
+	/**
+	 * Handles the Import upload: reads and checks the file, then holds it for this admin for 10 minutes
+	 * and goes back to the tab with its confirm panel open.
+	 */
+	public static function handle_import_upload() {
+		check_admin_referer( self::IMPORT_UPLOAD );
+		self::check_capability();
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- an upload: checked with is_uploaded_file() and read as data only.
+		$upload = isset( $_FILES['import_file'] ) && is_array( $_FILES['import_file'] ) ? $_FILES['import_file'] : array();
+		if ( UPLOAD_ERR_OK !== ( $upload['error'] ?? UPLOAD_ERR_NO_FILE ) || ! is_uploaded_file( $upload['tmp_name'] ?? '' ) ) {
+			Admin::redirect( 'import-no-file', 'settings', array(), 'dra-backup' );
+		}
+		$read = (int) $upload['size'] > self::IMPORT_MAX_BYTES ? 'import-invalid' : self::read_import( (string) file_get_contents( $upload['tmp_name'] ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local uploaded file.
+		if ( is_string( $read ) ) {
+			$version = 'import-newer' === $read ? self::import_version( json_decode( (string) file_get_contents( $upload['tmp_name'] ), true )['plugin_version'] ?? '' ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local uploaded file.
+			Admin::redirect( $read, 'settings', '' === $version ? array() : array( 'import_version' => $version ), 'dra-backup' );
+		}
+		set_transient( self::import_key(), $read + array( 'name' => sanitize_file_name( (string) ( $upload['name'] ?? '' ) ) ), 10 * MINUTE_IN_SECONDS );
+		Admin::redirect( '', 'settings', array( 'import' => 'review' ), 'dra-quick-import' );
+	}
+
+	/**
+	 * Handles the import confirm panel: Import stores the reviewed rules, keeping this site's migration
+	 * record and install date, then goes to Overview; Cancel just forgets the file.
+	 */
+	public static function handle_import() {
+		check_admin_referer( self::IMPORT );
+		self::check_capability();
+		$review = get_transient( self::import_key() );
+		delete_transient( self::import_key() );
+		if ( ! empty( $_POST['cancel'] ) ) {
+			Admin::redirect( '', 'settings', array(), 'dra-backup' );
+		}
+		if ( ! is_array( $review ) || ! is_array( $review['settings'] ?? null ) ) {
+			Admin::redirect( 'import-expired', 'settings', array(), 'dra-backup' );
+		}
+		if ( Settings::save( self::import_settings( $review['settings'] ), 'import' ) ) {
+			Admin::redirect( 'imported' );
+		}
+		Admin::redirect( 'no-changes', 'settings' );
+	}
+
+	/**
+	 * What an import stores: the file's rules, plus this site's own migration record and install date.
+	 *
+	 * @param array $rules import_rules().
+	 * @return array
+	 */
+	private static function import_settings( array $rules ) {
+		return $rules + array_intersect_key( Settings::load(), array_flip( array( 'migration', 'installed' ) ) );
 	}
 
 	/**
@@ -232,11 +392,23 @@ final class Settings_Tab {
 	 * @return array Key => array( text, type ).
 	 */
 	public static function notices() {
+		// Only fills in a message; import_version() lets plain version text through and nothing else.
+		$newer = self::import_version( isset( $_GET['import_version'] ) ? wp_unslash( $_GET['import_version'] ) : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		return array(
 			'unusable-deleted'    => array( __( 'Deleted the settings that couldn\'t be used.', 'disable-json-api' ), 'success' ),
 			'unusable-gone'       => array( __( 'There are no settings that couldn\'t be used to download.', 'disable-json-api' ), 'info' ),
 			'preferences-saved'   => array( __( 'Settings saved.', 'disable-json-api' ), 'success' ),
 			'no-changes'          => array( __( 'No changes to save.', 'disable-json-api' ), 'info' ),
+			'import-no-file'      => array( __( 'Choose a settings file to import.', 'disable-json-api' ), 'error' ),
+			'import-invalid'      => array( __( 'That file can\'t be imported: it isn\'t a Disable REST API settings export, or it\'s damaged.', 'disable-json-api' ), 'error' ),
+			'import-newer'        => array(
+				'' === $newer
+					? __( 'This file is from a newer version of Disable REST API. Update the plugin, then import it again.', 'disable-json-api' )
+					/* translators: %s: plugin version the file was exported from, e.g. 2.3.0 */
+					: sprintf( __( 'This file is from a newer version of Disable REST API (%s). Update the plugin, then import it again.', 'disable-json-api' ), $newer ),
+				'error',
+			),
+			'import-expired'      => array( __( 'That upload has expired. Choose the file again.', 'disable-json-api' ), 'error' ),
 			'restore-unavailable' => array( __( 'That version can\'t be restored: it\'s no longer kept, or it can\'t be read.', 'disable-json-api' ), 'error' ),
 			'revisions-invalid'   => array( __( 'Nothing was saved: Settings history must be a whole number from 1 to 50.', 'disable-json-api' ), 'error' ),
 		);
@@ -497,6 +669,7 @@ final class Settings_Tab {
 			'denied'         => __( '(from Denied)', 'disable-json-api' ),
 			'lockdown-reset' => __( '(from the lockdown notice)', 'disable-json-api' ),
 			'reset'          => __( '(from Start over)', 'disable-json-api' ),
+			'import'         => __( '(from Import)', 'disable-json-api' ),
 		);
 		return $labels[ $source ] ?? '';
 	}
@@ -654,10 +827,13 @@ final class Settings_Tab {
 	}
 
 	/**
-	 * Prints Backup and transfer. So far only Export; Import comes next.
+	 * Prints Backup and transfer: Export, and Import, whose confirm panel opens under it once a file
+	 * has been uploaded and checked.
 	 */
 	private static function render_backup() {
 		$example = self::export_file( time() )[0];
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only shows the panel; importing is a nonce'd POST.
+		$review = isset( $_GET['import'] ) ? get_transient( self::import_key() ) : false;
 		?>
 		<h2 id="dra-backup"><?php esc_html_e( 'Backup and transfer', 'disable-json-api' ); ?></h2>
 		<div class="dra-box">
@@ -676,6 +852,79 @@ final class Settings_Tab {
 					</p>
 				</div>
 			</div>
+			<div class="dra-row">
+				<label class="dra-who" for="dra-import-file"><?php esc_html_e( 'Import', 'disable-json-api' ); ?></label>
+				<div>
+					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" enctype="multipart/form-data" class="dra-line">
+						<input type="hidden" name="action" value="<?php echo esc_attr( self::IMPORT_UPLOAD ); ?>">
+						<?php // The nonce by hand: wp_nonce_field()'s id is already used by the Preferences form. ?>
+						<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( self::IMPORT_UPLOAD ) ); ?>">
+						<input type="file" id="dra-import-file" name="import_file" accept=".json,application/json" required aria-describedby="dra-import-d">
+						<button type="submit" class="button"><?php esc_html_e( 'Import…', 'disable-json-api' ); ?></button>
+					</form>
+					<p class="dra-desc" id="dra-import-d"><?php esc_html_e( 'Replaces your rules after you confirm. Your current settings are kept in History first.', 'disable-json-api' ); ?><br><?php esc_html_e( 'Files from older versions are upgraded; files from newer versions can\'t be imported.', 'disable-json-api' ); ?></p>
+					<?php
+					if ( is_array( $review ) && is_array( $review['settings'] ?? null ) ) {
+						self::render_import( $review );
+					}
+					?>
+				</div>
+			</div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Prints the import confirm panel, open under the Import row: the file, where it came from, and
+	 * what importing would change, then Cancel and Import bottom right.
+	 *
+	 * @param array $review The checked file, as held between upload and confirm.
+	 */
+	private static function render_import( array $review ) {
+		$current = Settings::load();
+		$after   = self::import_settings( $review['settings'] );
+		$same    = $current === $after;
+		?>
+		<div class="dra-quick" id="dra-quick-import">
+			<section class="dra-restore" aria-labelledby="dra-import-h">
+				<h3 id="dra-import-h"><?php esc_html_e( 'Import these settings?', 'disable-json-api' ); ?></h3>
+				<p>
+					<code><?php echo esc_html( $review['name'] ); ?></code><br>
+					<span class="dra-desc">
+						<?php
+						echo esc_html(
+							null === $review['exported_at']
+								/* translators: %s: plugin version */
+								? sprintf( __( 'Exported from version %s', 'disable-json-api' ), $review['plugin_version'] )
+								/* translators: 1: plugin version, 2: date and time */
+								: sprintf( __( 'Exported from version %1$s on %2$s', 'disable-json-api' ), $review['plugin_version'], wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $review['exported_at'] ) )
+						);
+						?>
+					</span>
+				</p>
+				<?php if ( $same ) : ?>
+					<p><?php esc_html_e( 'These are the same as your current settings, so there\'s nothing to import.', 'disable-json-api' ); ?></p>
+				<?php else : ?>
+					<p><?php esc_html_e( 'It replaces all of your rules. Compared with your current settings, this will change:', 'disable-json-api' ); ?></p>
+					<ul class="ul-disc">
+						<?php foreach ( self::changes( $current, $after ) as $line ) : ?>
+							<li><?php echo esc_html( $line ); ?></li>
+						<?php endforeach; ?>
+					</ul>
+				<?php endif; ?>
+				<div class="dra-quick-foot">
+					<p class="dra-desc"><?php echo $same ? '' : esc_html__( 'Your current settings are kept in History first, so you can undo this.', 'disable-json-api' ); ?></p>
+					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="dra-buttons">
+						<input type="hidden" name="action" value="<?php echo esc_attr( self::IMPORT ); ?>">
+						<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( self::IMPORT ) ); ?>">
+						<?php // A real submit, so the held file is forgotten (not just the panel hidden). ?>
+						<button type="submit" name="cancel" value="1" class="button"><?php echo $same ? esc_html__( 'Close', 'disable-json-api' ) : esc_html__( 'Cancel', 'disable-json-api' ); ?></button>
+						<?php if ( ! $same ) : ?>
+							<button type="submit" class="button button-primary"><?php esc_html_e( 'Import', 'disable-json-api' ); ?></button>
+						<?php endif; ?>
+					</form>
+				</div>
+			</section>
 		</div>
 		<?php
 	}

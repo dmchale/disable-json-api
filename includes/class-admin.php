@@ -68,9 +68,10 @@ final class Admin {
 	 * @param string $notice Key of one of the tab's messages.
 	 * @param string $tab    Tab slug, or '' for the landing tab.
 	 * @param array  $args   More query args, e.g. which role the tab shows.
+	 * @param string $anchor Element id to scroll to, e.g. a panel that opens further down; '' for none.
 	 */
-	public static function redirect( $notice, $tab = '', array $args = array() ) {
-		wp_safe_redirect( add_query_arg( array( self::NOTICE => $notice ) + $args, self::url( $tab ) ) );
+	public static function redirect( $notice, $tab = '', array $args = array(), $anchor = '' ) {
+		wp_safe_redirect( add_query_arg( array( self::NOTICE => $notice ) + $args, self::url( $tab ) ) . ( '' === $anchor ? '' : '#' . $anchor ) );
 		exit;
 	}
 

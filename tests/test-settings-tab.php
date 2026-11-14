@@ -624,4 +624,189 @@ class Test_Settings_Tab extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'dra_notice=no-changes', $this->call( 'handle_reset', wp_create_nonce( Settings_Tab::RESET ) ) );
 		$this->assertCount( 1, Settings::revisions() );
 	}
+
+	/**
+	 * An export file wrapping these settings.
+	 *
+	 * @param mixed $settings The file's settings.
+	 * @param array $extra    More top-level keys.
+	 * @return string
+	 */
+	private function import_json( $settings, array $extra = array() ) {
+		return wp_json_encode(
+			$extra + array(
+				'plugin'         => 'disable-json-api',
+				'plugin_version' => '2.0.0',
+				'schema'         => 1,
+				'exported_at'    => 1794374562,
+				'settings'       => $settings,
+			)
+		);
+	}
+
+	/**
+	 * What we export, we import unchanged, with where it came from.
+	 */
+	public function test_import_reads_an_export() {
+		$rules                         = $this->custom_migrated();
+		$rules['logged_out']['routes'] = array( '/wp/v2/users' => false );
+		$this->fresh_history( $rules );
+
+		$read     = Settings_Tab::read_import( Settings_Tab::export_file( 1794374562 )[1] );
+		$expected = $rules;
+		unset( $expected['migration'] );
+		$this->assertSame( $expected, $read['settings'] );
+		$this->assertSame( BinaryTemplar\DisableRestApi\VERSION, $read['plugin_version'] );
+		$this->assertSame( 1794374562, $read['exported_at'] );
+	}
+
+	/**
+	 * Anything that isn't one of our exports, can't be read, or would lock everyone out is refused;
+	 * a file from a newer version says so.
+	 */
+	public function test_import_refuses_bad_files() {
+		$good = Settings::defaults();
+		$this->assertSame( 'import-invalid', Settings_Tab::read_import( 'not json' ) );
+		$this->assertSame( 'import-invalid', Settings_Tab::read_import( $this->import_json( $good, array( 'plugin' => 'other-plugin' ) ) ) );
+		$this->assertSame( 'import-invalid', Settings_Tab::read_import( $this->import_json( 'garbage' ) ) );
+		$this->assertSame( 'import-invalid', Settings_Tab::read_import( $this->import_json( array( 'roles' => array() ) ) ), 'No schema.' );
+		$this->assertSame( 'import-invalid', Settings_Tab::read_import( $this->import_json( Settings::lockdown() ) ), 'Lockdown would block everyone.' );
+		$this->assertSame( 'import-newer', Settings_Tab::read_import( $this->import_json( array( 'schema' => Settings::SCHEMA + 1 ) + $good ) ) );
+	}
+
+	/**
+	 * The newer-version message names the file's version, but only plain version text gets through
+	 * from the URL; anything else gets the message without it.
+	 */
+	public function test_import_newer_names_the_version() {
+		$this->assertSame( '2.3.0', Settings_Tab::import_version( '2.3.0' ) );
+		$this->assertSame( '2.0-alpha', Settings_Tab::import_version( '2.0-alpha' ) );
+		foreach ( array( '', 'abc', '2.3<script>', '2 3', str_repeat( '9', 21 ), 230 ) as $bad ) {
+			$this->assertSame( '', Settings_Tab::import_version( $bad ) );
+		}
+
+		$_GET = array( 'import_version' => '2.3.0' );
+		$this->assertStringContainsString( 'newer version of Disable REST API (2.3.0).', Settings_Tab::notices()['import-newer'][0] );
+		$_GET = array( 'import_version' => '<b>x</b>' );
+		$this->assertStringContainsString( 'newer version of Disable REST API. Update', Settings_Tab::notices()['import-newer'][0] );
+	}
+
+	/**
+	 * Only what the plugin stores survives: unknown keys, non-true/false values, empty or odd keys and
+	 * badly named roles are dropped, and the file can't bring a migration record or install date.
+	 */
+	public function test_import_keeps_only_known_rules() {
+		$raw = array(
+			'schema'     => 1,
+			'migration'  => array(
+				'at'   => 1,
+				'hash' => 'x',
+			),
+			'installed'  => 1,
+			'extra'      => 'dropped',
+			'logged_out' => array(
+				'default' => 'yes',
+				'evil'    => '<script>',
+				'routes'  => array(
+					'/wp/v2/posts' => true,
+					'/wp/v2/pages' => 1,
+					''             => true,
+				),
+			),
+			'roles'      => array(
+				'editor'   => array(
+					'default'    => false,
+					'namespaces' => array( 'wp/v2' => true ),
+				),
+				'Bad Role' => array( 'default' => true ),
+				'author'   => 'garbage',
+			),
+		);
+		$this->assertSame(
+			array(
+				'schema'     => 1,
+				'logged_out' => array( 'routes' => array( '/wp/v2/posts' => true ) ),
+				'roles'      => array(
+					'editor' => array(
+						'default'    => false,
+						'namespaces' => array( 'wp/v2' => true ),
+					),
+				),
+			),
+			Settings_Tab::read_import( $this->import_json( $raw ) )['settings']
+		);
+	}
+
+	/**
+	 * Holds a checked file for the current admin, as an upload does.
+	 *
+	 * @param array $settings Its rules.
+	 */
+	private function hold_import( array $settings ) {
+		set_transient(
+			'disable_rest_api_import_' . get_current_user_id(),
+			array(
+				'plugin_version' => '2.0.0',
+				'exported_at'    => 1794374562,
+				'settings'       => $settings,
+				'name'           => 'disable-rest-api_200_1794374562.json',
+			),
+			600
+		);
+	}
+
+	/**
+	 * After an upload, the tab opens the confirm panel under Import with the file, where it came from
+	 * and what would change; a file that matches now has nothing to import.
+	 */
+	public function test_import_panel() {
+		$this->fresh_history( $this->custom_migrated() );
+		$this->hold_import( Settings::defaults() );
+		$this->assertStringNotContainsString( 'dra-quick-import', $this->render(), 'Only right after an upload.' );
+
+		$html = $this->render( array( 'import' => 'review' ) );
+		$this->assertStringContainsString( 'id="dra-quick-import"', $html );
+		$this->assertStringContainsString( 'disable-rest-api_200_1794374562.json', $html );
+		$this->assertStringContainsString( 'Exported from version 2.0.0 on', $html );
+		$this->assertStringContainsString( 'Editor: no longer configured (full access)', $html );
+		$this->assertStringContainsString( 'value="' . Settings_Tab::IMPORT . '"', $html );
+
+		$this->hold_import( array_diff_key( $this->custom_migrated(), array( 'migration' => 0 ) ) );
+		$this->assertStringContainsString( 'nothing to import', $this->render( array( 'import' => 'review' ) ) );
+	}
+
+	/**
+	 * Import stores the file's rules as a new version "(from Import)", keeps this site's migration record,
+	 * lands on Overview and forgets the file; Cancel and an expired upload store nothing.
+	 */
+	public function test_import() {
+		$this->assert_refused( 'handle_import', Settings_Tab::IMPORT );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->fresh_history( $this->custom_migrated() );
+		$nonce = wp_create_nonce( Settings_Tab::IMPORT );
+
+		$this->hold_import( Settings::defaults() );
+		$_POST = array( 'cancel' => '1' );
+		$this->call( 'handle_import', $nonce );
+		$_POST = array();
+		$this->assertSame( $this->custom_migrated(), get_option( Settings::OPTION ), 'Cancel stores nothing.' );
+		$this->assertStringContainsString( 'dra_notice=import-expired', $this->call( 'handle_import', $nonce ), 'Cancel forgot the file.' );
+
+		$this->hold_import( Settings::defaults() );
+		$location = $this->call( 'handle_import', $nonce );
+		$this->assertStringContainsString( 'dra_notice=imported', $location );
+		$this->assertStringNotContainsString( 'tab=', $location );
+		$this->assertArrayHasKey( 'imported', Overview_Tab::notices() );
+		$this->assertSame( Settings::defaults() + array( 'migration' => $this->custom_migrated()['migration'] ), get_option( Settings::OPTION ) );
+		$this->assertStringEndsWith( '(from Import)', end( Settings_Tab::history_rows()[0]['changes'] ) );
+		$this->assertFalse( get_transient( 'disable_rest_api_import_' . get_current_user_id() ) );
+	}
+
+	/**
+	 * An upload with no file goes back asking for one.
+	 */
+	public function test_import_upload_without_file() {
+		$_FILES = array();
+		$this->assertStringContainsString( 'dra_notice=import-no-file', $this->call( 'handle_import_upload', wp_create_nonce( Settings_Tab::IMPORT_UPLOAD ) ) );
+	}
 }

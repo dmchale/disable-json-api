@@ -23,15 +23,20 @@ class Test_Uninstall extends WP_UnitTestCase {
 		foreach ( self::OPTIONS as $option ) {
 			update_option( $option, array( 'x' => 1 ) );
 		}
+		// Imports two admins uploaded but hadn't confirmed yet.
+		set_transient( 'disable_rest_api_import_1', array( 'x' => 1 ), 600 );
+		set_transient( 'disable_rest_api_import_42', array( 'x' => 1 ), 600 );
 	}
 
 	/**
-	 * Asserts none of the options exist on the current site.
+	 * Asserts none of the options, nor any held import, exist on the current site.
 	 */
 	private function assertOptionsGone() {
 		foreach ( self::OPTIONS as $option ) {
 			$this->assertFalse( get_option( $option ), "$option should be deleted on site " . get_current_blog_id() );
 		}
+		$this->assertFalse( get_transient( 'disable_rest_api_import_1' ), 'Held imports should be deleted.' );
+		$this->assertFalse( get_transient( 'disable_rest_api_import_42' ), 'Held imports should be deleted.' );
 	}
 
 	/**
@@ -40,6 +45,7 @@ class Test_Uninstall extends WP_UnitTestCase {
 	public function test_deletes_options_on_every_site() {
 		$this->store_options();
 		update_option( 'unrelated_option', 'kept' );
+		set_transient( 'unrelated_transient', 'kept', 600 );
 		$user = self::factory()->user->create();
 		update_user_meta( $user, 'disable_rest_api_dismissed_notices', array( 'x' => '1' ) );
 
@@ -57,6 +63,7 @@ class Test_Uninstall extends WP_UnitTestCase {
 
 		$this->assertOptionsGone();
 		$this->assertSame( 'kept', get_option( 'unrelated_option' ) );
+		$this->assertSame( 'kept', get_transient( 'unrelated_transient' ) );
 		$this->assertSame( '', get_user_meta( $user, 'disable_rest_api_dismissed_notices', true ), 'Notice dismissals should be deleted.' );
 
 		if ( $other ) {
