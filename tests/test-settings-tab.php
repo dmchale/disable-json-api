@@ -535,6 +535,37 @@ class Test_Settings_Tab extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The export file is named disable-rest-api_<x.y.z digits>_<time>.json and carries the version,
+	 * schema, time and the rules, without this site's migration record and install date.
+	 */
+	public function test_export_file() {
+		$rules                         = $this->custom_migrated();
+		$rules['logged_out']['routes'] = array( '/wp/v2/users' => false );
+		$this->fresh_history( $rules + array( 'installed' => 1000000000 ) );
+		list( $name, $contents ) = Settings_Tab::export_file( 1794374562 );
+
+		$this->assertSame( 'disable-rest-api_200_1794374562.json', $name, 'From 2.0-alpha: 2, 0, and 0 for the missing part.' );
+		$file = json_decode( $contents, true );
+		$this->assertSame( 'disable-json-api', $file['plugin'] );
+		$this->assertSame( BinaryTemplar\DisableRestApi\VERSION, $file['plugin_version'] );
+		$this->assertSame( Settings::SCHEMA, $file['schema'] );
+		$this->assertSame( 1794374562, $file['exported_at'] );
+		$expected = $rules;
+		unset( $expected['migration'] );
+		$this->assertSame( $expected, $file['settings'] );
+		$this->assertStringContainsString( '"/wp/v2/users"', $contents, 'Slashes unescaped, so it reads like the routes.' );
+	}
+
+	/**
+	 * Export needs a nonce and an admin; the tab links to it with one.
+	 */
+	public function test_export_refused_and_linked() {
+		$this->assert_refused( 'handle_export', Settings_Tab::EXPORT );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertStringContainsString( 'action=' . Settings_Tab::EXPORT . '&#038;_wpnonce=', $this->render() );
+	}
+
+	/**
 	 * Custom rules on a site upgraded from 1.x, with a role configured.
 	 *
 	 * @return array

@@ -48,9 +48,15 @@ final class Settings_Tab {
 	const RESET = 'disable_rest_api_reset';
 
 	/**
+	 * The admin-post action, and its nonce action, that downloads the settings as a file.
+	 */
+	const EXPORT = 'disable_rest_api_export';
+
+	/**
 	 * Adds the tab's form handlers.
 	 */
 	public static function register() {
+		add_action( 'admin_post_' . self::EXPORT, array( self::class, 'handle_export' ) );
 		add_action( 'admin_post_' . self::DOWNLOAD_UNUSABLE, array( self::class, 'handle_download_unusable' ) );
 		add_action( 'admin_post_' . self::DELETE_UNUSABLE, array( self::class, 'handle_delete_unusable' ) );
 		add_action( 'admin_post_' . self::PREFERENCES, array( self::class, 'handle_preferences' ) );
@@ -67,6 +73,49 @@ final class Settings_Tab {
 	 */
 	public static function reset_settings() {
 		return Settings::defaults() + array_intersect_key( Settings::load(), array_flip( array( 'migration', 'installed' ) ) );
+	}
+
+	/**
+	 * The export file ("Settings tab details": Export filename): its name and its JSON. The file carries the plugin
+	 * version, the schema and when it was exported, which import reads, never the name. Rules only:
+	 * the migration record and install date belong to this site, so they stay out.
+	 *
+	 * @param int $now Unix time.
+	 * @return array array( filename, contents ).
+	 */
+	public static function export_file( $now ) {
+		// The first three numbers of the version, x.y.z, e.g. 200 for 2.0.0 (and for 2.0-alpha).
+		preg_match_all( '/\d+/', VERSION, $parts );
+		$digits = implode( '', array_pad( array_slice( $parts[0], 0, 3 ), 3, '0' ) );
+
+		return array(
+			'disable-rest-api_' . $digits . '_' . $now . '.json',
+			wp_json_encode(
+				array(
+					'plugin'         => 'disable-json-api',
+					'plugin_version' => VERSION,
+					'schema'         => Settings::SCHEMA,
+					'exported_at'    => $now,
+					'settings'       => array_diff_key( Settings::load(), array_flip( array( 'migration', 'installed' ) ) ),
+				),
+				JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
+			),
+		);
+	}
+
+	/**
+	 * Handles Export settings: sends export_file() as a download.
+	 */
+	public static function handle_export() {
+		check_admin_referer( self::EXPORT );
+		self::check_capability();
+		list( $name, $contents ) = self::export_file( time() );
+
+		nocache_headers();
+		header( 'Content-Type: application/json; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="' . $name . '"' );
+		echo $contents; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- a JSON download, never HTML.
+		exit;
 	}
 
 	/**
@@ -204,6 +253,7 @@ final class Settings_Tab {
 		}
 		self::render_preferences();
 		self::render_history();
+		self::render_backup();
 		self::render_start_over();
 		?>
 		<p><?php esc_html_e( 'The rest of this tab is not built yet.', 'disable-json-api' ); ?></p>
@@ -601,6 +651,33 @@ final class Settings_Tab {
 				return add_query_arg( 'history_page', $page, Admin::url( 'settings' ) ) . '#dra-history';
 			}
 		);
+	}
+
+	/**
+	 * Prints Backup and transfer. So far only Export; Import comes next.
+	 */
+	private static function render_backup() {
+		$example = self::export_file( time() )[0];
+		?>
+		<h2 id="dra-backup"><?php esc_html_e( 'Backup and transfer', 'disable-json-api' ); ?></h2>
+		<div class="dra-box">
+			<div class="dra-row">
+				<span class="dra-who"><?php esc_html_e( 'Export', 'disable-json-api' ); ?></span>
+				<div>
+					<p class="dra-line-30"><a class="button" href="<?php echo esc_url( wp_nonce_url( add_query_arg( 'action', self::EXPORT, admin_url( 'admin-post.php' ) ), self::EXPORT ) ); ?>"><?php esc_html_e( 'Export settings', 'disable-json-api' ); ?></a></p>
+					<p class="dra-desc">
+						<?php
+						printf(
+							/* translators: %s: example filename */
+							esc_html__( 'Downloads your rules as a file, for example %s. Keep it as a backup, or import it on another site.', 'disable-json-api' ),
+							'<code>' . esc_html( $example ) . '</code>'
+						);
+						?>
+					</p>
+				</div>
+			</div>
+		</div>
+		<?php
 	}
 
 	/**
