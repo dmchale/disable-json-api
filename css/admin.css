@@ -744,8 +744,15 @@
 }
 
 .dra-scroll {
-	overflow-x: auto;
 	margin-top: 10px;
+}
+
+/* Sideways scrolling only where the table can't fit: any overflow but visible also clips the
+   chips' pop-ups below the last row, adding a vertical scrollbar. */
+@media screen and (max-width: 782px) {
+	.dra-scroll {
+		overflow-x: auto;
+	}
 }
 
 .dra-denied {
