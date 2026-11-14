@@ -94,7 +94,7 @@ class Test_Notices extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'couldn&#039;t use its saved settings because they were damaged', $html );
 		$this->assertStringContainsString( 'in use until ' . wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), 1700000000 ), $html );
-		$this->assertStringContainsString( '<code>disable_rest_api_rules_unusable</code>', $html );
+		$this->assertStringContainsString( 'tab=settings#unusable', $html );
 		$this->assertStringContainsString( 'dra-dismiss', $html );
 
 		$this->log_in( 'editor' );
@@ -208,6 +208,7 @@ class Test_Notices extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'notice-error', $html );
 		$this->assertStringContainsString( 'name="action" value="' . Notices::RESET_LOCKDOWN . '"', $html );
 		$this->assertStringContainsString( 'data-dra-confirm=', $html );
+		$this->assertStringContainsString( 'tab=settings#unusable', $html );
 		$this->assertStringNotContainsString( 'dra-dismiss', $html );
 		$this->assertSame( array(), Notices::pending() );
 

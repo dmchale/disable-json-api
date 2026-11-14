@@ -419,7 +419,7 @@ class Test_Denied_Tab extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'counted at most once a minute', $html );
 		$this->assertStringNotContainsString( 'Logging is off', $html );
 
-		$this->assertStringContainsString( 'tab=settings">Change</a>', $html );
+		$this->assertStringContainsString( 'tab=settings#dra-denied-log">Change</a>', $html );
 
 		update_option( Preferences::OPTION, array( 'denied_log' => 'vigilant' ) );
 		$html = $this->render();

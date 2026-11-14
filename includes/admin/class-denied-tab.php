@@ -172,7 +172,7 @@ final class Denied_Tab {
 				);
 				?>
 				<?php if ( isset( $levels[ $level ] ) ) : ?>
-					<p class="dra-desc"><?php echo esc_html( $levels[ $level ] ); ?> <a href="<?php echo esc_url( Admin::url( 'settings' ) ); ?>"><?php esc_html_e( 'Change', 'disable-json-api' ); ?></a></p>
+					<p class="dra-desc"><?php echo esc_html( $levels[ $level ] ); ?> <a href="<?php echo esc_url( Admin::url( 'settings' ) . '#dra-denied-log' ); ?>"><?php esc_html_e( 'Change', 'disable-json-api' ); ?></a></p>
 				<?php endif; ?>
 			</div>
 			<?php if ( $stored ) : ?>
@@ -196,7 +196,7 @@ final class Denied_Tab {
 				sprintf(
 					/* translators: %s: link to the Settings tab */
 					esc_html__( 'Logging is off, so new blocks aren\'t recorded. You can turn it on in %s.', 'disable-json-api' ),
-					'<a href="' . esc_url( Admin::url( 'settings' ) ) . '">' . esc_html__( 'Settings', 'disable-json-api' ) . '</a>'
+					'<a href="' . esc_url( Admin::url( 'settings' ) . '#dra-denied-log' ) . '">' . esc_html__( 'Settings', 'disable-json-api' ) . '</a>'
 				),
 				array(
 					'type'               => 'warning',

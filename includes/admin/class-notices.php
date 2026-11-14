@@ -95,14 +95,8 @@ final class Notices {
 			$unusable = Settings::unusable();
 			wp_admin_notice(
 				'<p><strong>' . esc_html( self::unusable_reason( $unusable ) ) . '</strong> ' . esc_html( self::unusable_in_use( $unusable ) ) . '</p><p>'
-					// shortcut: names the option until the Settings tab's "Settings that couldn't be used" section exists; link there then.
-					. sprintf(
-						/* translators: %s: option name */
-						esc_html__( 'Nothing was deleted: the settings that couldn\'t be used are kept in the %s option.', 'disable-json-api' ),
-						'<code>' . esc_html( Settings::OPTION_UNUSABLE ) . '</code>'
-					)
-					. '</p><p><a class="button" href="' . esc_url( Admin::url() ) . '">' . esc_html__( 'Review settings', 'disable-json-api' ) . '</a> '
-					. '<a class="button-link dra-dismiss" href="' . esc_url( self::dismiss_url( $key, $version ) ) . '">' . esc_html__( 'Dismiss', 'disable-json-api' ) . '</a></p>',
+					. self::unusable_kept()
+					. '</p><p><a class="button-link dra-dismiss" href="' . esc_url( self::dismiss_url( $key, $version ) ) . '">' . esc_html__( 'Dismiss', 'disable-json-api' ) . '</a></p>',
 				array(
 					'type'               => 'warning',
 					'paragraph_wrap'     => false,
@@ -128,13 +122,7 @@ final class Notices {
 				. esc_html( $reason ) . ' '
 				. esc_html__( 'None of the earlier settings in History could be used either, so the plugin can\'t tell what you had set up. Until you fix this, logged-out visitors and every role are blocked; only users who can change these settings can still use the REST API.', 'disable-json-api' )
 				. '</p><p>'
-				. ( $unusable
-					? sprintf(
-						/* translators: %s: option name */
-						esc_html__( 'Nothing was deleted: the settings that couldn\'t be used are kept in the %s option.', 'disable-json-api' ),
-						'<code>' . esc_html( Settings::OPTION_UNUSABLE ) . '</code>'
-					) . ' '
-					: '' )
+				. ( $unusable ? self::unusable_kept() . ' ' : '' )
 				. esc_html__( 'To fix this, start from the default settings and set up your rules again.', 'disable-json-api' )
 				. '</p><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-dra-confirm="' . esc_attr( $confirm ) . '"><p>'
 				. '<input type="hidden" name="action" value="' . esc_attr( self::RESET_LOCKDOWN ) . '">'
@@ -173,6 +161,16 @@ final class Notices {
 		return 'newer' === $unusable['reason']
 			? __( 'Disable REST API couldn\'t use its saved settings: they were saved by a newer version of the plugin, which this version can\'t read.', 'disable-json-api' )
 			: __( 'Disable REST API couldn\'t use its saved settings because they were damaged.', 'disable-json-api' );
+	}
+
+	/**
+	 * That nothing was deleted, linking to where the unusable settings are (Settings tab). Escaped HTML.
+	 *
+	 * @return string
+	 */
+	private static function unusable_kept() {
+		return esc_html__( 'The saved settings weren\'t deleted.', 'disable-json-api' )
+			. ' <a href="' . esc_url( Admin::url( 'settings' ) . '#unusable' ) . '">' . esc_html__( 'See the settings that couldn\'t be used', 'disable-json-api' ) . '</a>';
 	}
 
 	/**

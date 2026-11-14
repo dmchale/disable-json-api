@@ -47,6 +47,7 @@ final class Admin {
 		Overview_Tab::register();
 		Rules_Tab::register();
 		Denied_Tab::register();
+		Settings_Tab::register();
 		Notices::register();
 	}
 
@@ -245,6 +246,8 @@ final class Admin {
 				<?php Rules_Tab::render(); ?>
 			<?php elseif ( 'denied' === $current ) : ?>
 				<?php Denied_Tab::render(); ?>
+			<?php elseif ( 'settings' === $current ) : ?>
+				<?php Settings_Tab::render(); ?>
 			<?php else : ?>
 				<h2><?php echo esc_html( $tabs[ $current ] ); ?></h2>
 				<p><?php esc_html_e( 'This tab is not built yet.', 'disable-json-api' ); ?></p>

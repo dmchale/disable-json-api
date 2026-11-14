@@ -27,6 +27,25 @@ final class Preferences {
 	 * @return mixed The stored value, or null when unset (or the option is broken).
 	 */
 	public static function get( $key ) {
-		return get_option( self::OPTION, array() )[ $key ] ?? null;
+		return self::all()[ $key ] ?? null;
+	}
+
+	/**
+	 * Stores these preferences, keeping the others.
+	 *
+	 * @param array $values Key => value, already validated.
+	 */
+	public static function set( array $values ) {
+		update_option( self::OPTION, $values + self::all(), true );
+	}
+
+	/**
+	 * Every stored preference; an empty array when the option is missing or broken.
+	 *
+	 * @return array
+	 */
+	private static function all() {
+		$stored = get_option( self::OPTION, array() );
+		return is_array( $stored ) ? $stored : array();
 	}
 }

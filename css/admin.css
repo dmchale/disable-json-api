@@ -811,3 +811,50 @@
 	color: #646970;
 	font-style: italic;
 }
+
+/* Settings tab: settings that couldn't be used. Amber: it needs the admin's attention. */
+.dra-unusable {
+	padding: 16px;
+	border-left: 4px solid #dba617;
+}
+
+.dra-unusable h2 {
+	margin: 0 0 8px;
+	font-size: 1.3em;
+}
+
+.dra-facts {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 6px 16px;
+	margin: 0 0 14px;
+}
+
+.dra-facts dt {
+	font-weight: 600;
+	color: #1d2327;
+}
+
+.dra-facts dd {
+	margin: 0;
+}
+
+.dra-unusable .dra-desc {
+	margin-top: 12px;
+}
+
+/* One line per choice: the bold name, then its description, the descriptions lined up in one column. */
+#dra-denied-log [role="radiogroup"] {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 6px 16px;
+	align-items: baseline;
+}
+
+.dra-radio {
+	display: contents;
+}
+
+.dra-radio .dra-desc {
+	margin: 0;
+}
