@@ -118,6 +118,21 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Saving the default that's already stored writes nothing and says so, keeping the role.
+	 */
+	public function test_unchanged_save_says_nothing_saved() {
+		update_option( Settings::OPTION, Settings::defaults() );
+		$this->save( 'subscriber', 'deny' );
+		delete_option( Settings::OPTION_REVISIONS );
+
+		$location = $this->save( 'subscriber', 'deny' );
+
+		$this->assertStringContainsString( 'dra_notice=nothing-saved', $location );
+		$this->assertStringContainsString( 'role=subscriber', $location );
+		$this->assertFalse( get_option( Settings::OPTION_REVISIONS ) );
+	}
+
+	/**
 	 * VISITORS saves logged-out visitors, and an unmanaged role is configured only when it's the one picked.
 	 */
 	public function test_save_logged_out_and_unmanaged() {

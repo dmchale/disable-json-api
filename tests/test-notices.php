@@ -135,6 +135,37 @@ class Test_Notices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Through admin-ajax (js/notices.js), dismissing answers with JSON success instead of redirecting.
+	 */
+	public function test_dismiss_by_ajax() {
+		$this->log_in( 'administrator' );
+		$pending  = Notices::pending();
+		$_REQUEST = array(
+			'_wpnonce' => wp_create_nonce( Notices::DISMISS ),
+			'notice'   => key( $pending ),
+			'version'  => current( $pending ),
+		);
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		add_filter(
+			'wp_die_ajax_handler',
+			function () {
+				return function () {
+					throw new WPDieException( 'ajax done' ); // Stops where admin-ajax would exit.
+				};
+			}
+		);
+
+		ob_start();
+		try {
+			Notices::handle_dismiss();
+			$this->fail( 'Expected the ajax response to end the request.' );
+		} catch ( WPDieException $e ) {
+			$this->assertSame( '{"success":true}', ob_get_clean() );
+		}
+		$this->assertSame( array(), Notices::pending() );
+	}
+
+	/**
 	 * The dismiss link needs a valid nonce and the capability.
 	 */
 	public function test_dismiss_refused_without_nonce_or_capability() {

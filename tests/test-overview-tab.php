@@ -74,6 +74,33 @@ class Test_Overview_Tab extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Picking the preset already in use writes nothing and says so (6.6: a save that changes nothing).
+	 */
+	public function test_visitor_preset_unchanged_says_nothing_saved() {
+		update_option( Settings::OPTION, Settings::defaults() );
+
+		$_POST['preset'] = 'users';
+		$location        = $this->post_as_admin( array( Overview_Tab::class, 'handle_visitor_preset' ), Overview_Tab::VISITOR_PRESET );
+
+		$this->assertStringContainsString( 'dra_notice=nothing-saved', $location );
+		$this->assertFalse( get_option( Settings::OPTION_REVISIONS ) );
+	}
+
+	/**
+	 * "Keep full access" with every role already configured writes nothing and says so.
+	 */
+	public function test_keep_full_access_unchanged_says_nothing_saved() {
+		update_option( Settings::OPTION, Settings::defaults() );
+		Overview_Tab::keep_full_access();
+		delete_option( Settings::OPTION_REVISIONS );
+
+		$location = $this->post_as_admin( array( Overview_Tab::class, 'handle_keep_full_access' ), Overview_Tab::KEEP_FULL_ACCESS );
+
+		$this->assertStringContainsString( 'dra_notice=nothing-saved', $location );
+		$this->assertFalse( get_option( Settings::OPTION_REVISIONS ) );
+	}
+
+	/**
 	 * An unknown preset or a missing nonce saves nothing.
 	 */
 	public function test_visitor_preset_refuses_bad_requests() {
