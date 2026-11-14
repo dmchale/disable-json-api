@@ -367,6 +367,23 @@ final class Rules_Tab {
 
 			<section class="dra-box dra-role" aria-labelledby="dra-role-h">
 				<?php self::render_heading( $who ); ?>
+				<?php if ( '' === $mode ) : ?>
+					<div class="dra-unmanaged">
+						<p>
+							<strong>
+								<?php
+								/* translators: %s: role name */
+								echo esc_html( sprintf( __( '%s isn\'t managed yet.', 'disable-json-api' ), $who ) );
+								?>
+							</strong>
+							<?php esc_html_e( 'It has full access to every endpoint, including ones plugins add later.', 'disable-json-api' ); ?>
+							<?php if ( get_option( 'users_can_register' ) && get_option( 'default_role' ) === $role ) : ?>
+								<?php esc_html_e( 'New sign-ups get this role, so that\'s anyone who registers.', 'disable-json-api' ); ?>
+							<?php endif; ?>
+						</p>
+						<p><?php esc_html_e( 'Pick a default behavior below to start managing it.', 'disable-json-api' ); ?></p>
+					</div>
+				<?php endif; ?>
 				<div class="dra-top">
 					<span class="dra-lbl" aria-hidden="true"><?php esc_html_e( 'Default behavior:', 'disable-json-api' ); ?></span>
 					<?php // data-dra-change names this setting in the save bar's list of pending changes (admin.js). ?>
@@ -374,6 +391,12 @@ final class Rules_Tab {
 						<legend class="screen-reader-text"><?php esc_html_e( 'Default behavior', 'disable-json-api' ); ?></legend>
 						<?php foreach ( self::modes() as $key => $label ) : ?>
 							<input type="radio" id="dra-d-<?php echo esc_attr( $key ); ?>" name="default" value="<?php echo esc_attr( $key ); ?>" required <?php checked( $key, $mode ); ?>><label for="dra-d-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label>
+							<?php
+							// Outside the label, so the save bar lists the choice without it. Changes no access on its own: still full access until something is blocked.
+							if ( '' === $mode && 'allow' === $key ) :
+								?>
+								<span class="dra-tag"><?php esc_html_e( 'Recommended', 'disable-json-api' ); ?></span>
+							<?php endif; ?>
 						<?php endforeach; ?>
 						<?php foreach ( $explain as $key => $text ) : ?>
 							<p class="dra-dd dra-dd-<?php echo esc_attr( $key ); ?>"><?php echo $text; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?></p>

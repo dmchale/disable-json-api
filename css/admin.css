@@ -266,6 +266,23 @@
 	gap: 6px;
 }
 
+/* Sits right after its choice's label, not a whole gap away. */
+.dra-defrow .dra-tag {
+	margin-left: -12px;
+}
+
+/* A role nobody has configured: say so above its default row. Amber: it needs the admin's attention. */
+.dra-unmanaged {
+	margin: 12px 12px 0;
+	padding: 8px 12px;
+	border-left: 4px solid #dba617;
+	background: #fcf9e8;
+}
+
+.dra-unmanaged p {
+	margin: 4px 0;
+}
+
 /* The picked default's explanation, without JavaScript. */
 .dra-dd {
 	display: none;

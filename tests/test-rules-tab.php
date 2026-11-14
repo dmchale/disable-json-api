@@ -207,14 +207,28 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/value="deny" required\s+checked/', $html );
 		$this->assertStringContainsString( '<input type="hidden" name="role" value="editor">', $html );
 		$this->assertStringContainsString( 'want this role to reach.', $html );
+		$this->assertStringNotContainsString( 'dra-unmanaged', $html );
+		$this->assertStringNotContainsString( 'Recommended', $html, 'A managed role keeps its choice untagged.' );
 
 		$_GET['role'] = 'subscriber';
-		$this->assertStringNotContainsString( 'checked', $this->render(), 'An unconfigured role has no default picked.' );
+		$html         = $this->render();
+		$this->assertStringNotContainsString( 'checked', $html, 'An unconfigured role has no default picked.' );
+		$this->assertStringContainsString( 'Subscriber isn&#039;t managed yet.', $html );
+		$this->assertMatchesRegularExpression( '/value="allow" required\s*><label for="dra-d-allow">Allow all except what I block<\/label>\s*<span class="dra-tag">Recommended<\/span>/', $html, 'Tagged outside the label, so the save bar lists the choice without it.' );
+		$this->assertStringNotContainsString( 'anyone who registers', $html );
+
+		update_option( 'users_can_register', 1 );
+		update_site_option( 'registration', 'user' ); // Multisite reads users_can_register from the network setting.
+		update_option( 'default_role', 'subscriber' );
+		$this->assertStringContainsString( 'anyone who registers', $this->render(), 'Only for the role new sign-ups get.' );
+		$_GET['role'] = 'contributor';
+		$this->assertStringNotContainsString( 'anyone who registers', $this->render() );
 
 		$_GET['role'] = Rules_Tab::VISITORS;
 		$html         = $this->render();
 		$this->assertStringContainsString( '<input type="hidden" name="role" value="~logged-out">', $html );
 		$this->assertMatchesRegularExpression( '/value="allow" required\s+checked/', $html );
+		$this->assertStringNotContainsString( 'dra-unmanaged', $html );
 	}
 
 	/**
