@@ -389,13 +389,13 @@ final class Rules_Tab {
 					<fieldset class="dra-defrow" data-dra-change="<?php esc_attr_e( 'Default behavior', 'disable-json-api' ); ?>" data-dra-none="<?php esc_attr_e( 'Full access, not managed', 'disable-json-api' ); ?>">
 						<legend class="screen-reader-text"><?php esc_html_e( 'Default behavior', 'disable-json-api' ); ?></legend>
 						<?php foreach ( self::modes() as $key => $label ) : ?>
-							<input type="radio" id="dra-d-<?php echo esc_attr( $key ); ?>" name="default" value="<?php echo esc_attr( $key ); ?>" required <?php checked( $key, $mode ); ?>><label for="dra-d-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label>
+							<input type="radio" id="dra-d-<?php echo esc_attr( $key ); ?>" name="default" value="<?php echo esc_attr( $key ); ?>" required <?php checked( $key, $mode ); ?>><label for="dra-d-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?>
 							<?php
-							// Outside the label, so the save bar lists the choice without it. Changes no access on its own: still full access until something is blocked.
+							// Inside the label, so it plainly belongs to this choice and is read with it; the save bar reads only the label's own text (admin.js). Changes no access on its own: still full access until something is blocked.
 							if ( '' === $mode && 'allow' === $key ) :
 								?>
 								<span class="dra-tag"><?php esc_html_e( 'Recommended', 'disable-json-api' ); ?></span>
-							<?php endif; ?>
+							<?php endif; ?></label>
 						<?php endforeach; ?>
 						<?php foreach ( $explain as $key => $text ) : ?>
 							<p class="dra-dd dra-dd-<?php echo esc_attr( $key ); ?>"><?php echo $text; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?></p>

@@ -259,16 +259,17 @@
 	margin: 0 -12px 0 0;
 }
 
+/* The extra right margin keeps each choice (and its tag) clearly apart from the next radio. */
 .dra-defrow label {
 	min-height: 30px;
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
+	margin-right: 10px;
 }
 
-/* Sits right after its choice's label, not a whole gap away. */
 .dra-defrow .dra-tag {
-	margin-left: -12px;
+	margin-left: 0;
 }
 
 /* A role nobody has configured: say so above its default row. Amber: it needs the admin's attention. */

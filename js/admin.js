@@ -55,7 +55,8 @@
 
 	function labelText( input ) {
 		var label = input && form.querySelector( 'label[for="' + input.id + '"]' );
-		return label ? label.textContent : '';
+		// Only the label's own text, not a tag inside it such as "Recommended".
+		return label ? label.firstChild.textContent.trim() : '';
 	}
 
 	// Each radio group marked data-dra-change whose choice differs from the saved one.

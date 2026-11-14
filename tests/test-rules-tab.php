@@ -229,7 +229,7 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 		$html         = $this->render();
 		$this->assertStringNotContainsString( 'checked', $html, 'An unconfigured role has no default picked.' );
 		$this->assertStringContainsString( 'Subscriber isn&#039;t managed yet.', $html );
-		$this->assertMatchesRegularExpression( '/value="allow" required\s*><label for="dra-d-allow">Allow all except what I block<\/label>\s*<span class="dra-tag">Recommended<\/span>/', $html, 'Tagged outside the label, so the save bar lists the choice without it.' );
+		$this->assertMatchesRegularExpression( '/<label for="dra-d-allow">Allow all except what I block\s*<span class="dra-tag">Recommended<\/span>\s*<\/label>/', $html, 'Tagged inside its own label, so it plainly belongs to that choice.' );
 		$this->assertStringNotContainsString( 'anyone who registers', $html );
 
 		update_option( 'users_can_register', 1 );
