@@ -508,7 +508,10 @@ class Test_Settings_Tab extends WP_UnitTestCase {
 		$v1 = get_option( Settings::OPTION );
 		Settings::save( Settings::strict_defaults(), 'rules' );
 
-		$this->assertStringContainsString( 'dra_notice=restored', $this->restore( 1 ) );
+		$location = $this->restore( 1 );
+		$this->assertStringContainsString( 'dra_notice=restored', $location );
+		$this->assertStringNotContainsString( 'tab=', $location, 'Goes to Overview, which sums up the rules now.' );
+		$this->assertArrayHasKey( 'restored', Overview_Tab::notices() );
 		$this->assertSame( $v1, get_option( Settings::OPTION ) );
 		$rows = Settings_Tab::history_rows();
 		$this->assertSame( array( 3, 2, 1 ), array_column( $rows, 'n' ) );

@@ -89,6 +89,7 @@ final class Overview_Tab {
 			'nothing-saved'    => array( __( 'Nothing to save: that was already the setting.', 'disable-json-api' ), 'info' ),
 			'visitors-saved'   => array( __( 'Saved the setting for logged-out visitors.', 'disable-json-api' ), 'success' ),
 			'lockdown-reset'   => array( __( 'The REST API is no longer locked down: the default settings are in use. Review them below.', 'disable-json-api' ), 'success' ),
+			'restored'         => array( __( 'Restored. Here\'s who can reach what now. The settings you had before are kept in History, so you can undo this.', 'disable-json-api' ), 'success' ),
 			'reset-done'       => array( __( 'Reset to the defaults. Here\'s who can reach what now. The settings you had before are kept in History, so you can undo this.', 'disable-json-api' ), 'success' ),
 		);
 	}

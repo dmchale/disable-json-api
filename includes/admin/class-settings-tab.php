@@ -95,7 +95,11 @@ final class Settings_Tab {
 		if ( ! self::restorable( $target ) ) {
 			Admin::redirect( 'restore-unavailable', 'settings' );
 		}
-		Admin::redirect( Settings::save( $target, 'restore', $n ) ? 'restored' : 'no-changes', 'settings' );
+		// Then Overview, which sums up who can reach what now, as after a reset.
+		if ( Settings::save( $target, 'restore', $n ) ) {
+			Admin::redirect( 'restored' );
+		}
+		Admin::redirect( 'no-changes', 'settings' );
 	}
 
 	/**
@@ -184,7 +188,6 @@ final class Settings_Tab {
 			'unusable-gone'       => array( __( 'There are no settings that couldn\'t be used to download.', 'disable-json-api' ), 'info' ),
 			'preferences-saved'   => array( __( 'Settings saved.', 'disable-json-api' ), 'success' ),
 			'no-changes'          => array( __( 'No changes to save.', 'disable-json-api' ), 'info' ),
-			'restored'            => array( __( 'Restored. The settings you had before are kept in History, so you can undo this.', 'disable-json-api' ), 'success' ),
 			'restore-unavailable' => array( __( 'That version can\'t be restored: it\'s no longer kept, or it can\'t be read.', 'disable-json-api' ), 'error' ),
 			'revisions-invalid'   => array( __( 'Nothing was saved: Settings history must be a whole number from 1 to 50.', 'disable-json-api' ), 'error' ),
 		);
