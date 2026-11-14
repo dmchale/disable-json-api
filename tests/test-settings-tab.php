@@ -411,21 +411,122 @@ class Test_Settings_Tab extends WP_UnitTestCase {
 	}
 
 	/**
-	 * 5 rows per page, with core's pager linking back to History.
+	 * 10 rows per page, with core's pager linking back to History.
 	 */
 	public function test_history_pages() {
 		$this->fresh_history();
-		foreach ( range( 1, 6 ) as $i ) {
+		foreach ( range( 1, 11 ) as $i ) {
 			Settings::save( 0 === $i % 2 ? Settings::defaults() : Settings::strict_defaults(), 'rules' );
 		}
-		$html = $this->render();
-		$this->assertSame( 5, substr_count( $html, '<tr>' ) - 1 );
+		// Version rows: every row but the header and the restore panels.
+		$versions = function ( $html ) {
+			return substr_count( $html, '<tr' ) - substr_count( $html, '<tr class="dra-quick"' ) - 1;
+		};
+		$html     = $this->render();
+		$this->assertSame( 10, $versions( $html ) );
 		$this->assertStringContainsString( 'History pages', $html );
 		$this->assertStringContainsString( 'history_page=2#dra-history', $html );
 
 		$html = $this->render( array( 'history_page' => '2' ) );
-		$this->assertSame( 2, substr_count( $html, '<tr>' ) - 1 );
+		$this->assertSame( 2, $versions( $html ) );
 		$this->assertStringContainsString( 'Starting settings', $html );
 		$this->assertStringNotContainsString( 'class="dra-current"', $html );
+	}
+
+	/**
+	 * Posts Restore for a version as an admin and returns where it redirected.
+	 *
+	 * @param int $n Version number.
+	 * @return string
+	 */
+	private function restore( $n ) {
+		$_POST = array( 'version' => (string) $n );
+		$url   = $this->call( 'handle_restore', wp_create_nonce( Settings_Tab::RESTORE ) );
+		$_POST = array();
+		return $url;
+	}
+
+	/**
+	 * Every kept, readable version but the current one gets Restore; lockdown never does.
+	 */
+	public function test_restore_links() {
+		$this->fresh_history();
+		Settings::save( Settings::lockdown(), 'rules' );
+		Settings::save( Settings::strict_defaults(), 'rules' );
+
+		$this->assertSame( array( false, false, true ), array_column( Settings_Tab::history_rows(), 'restorable' ) );
+		$html = $this->render();
+		$this->assertSame( 1, substr_count( $html, 'restore=1#dra-quick-1' ) );
+	}
+
+	/**
+	 * A version identical to now says "Same as now", with no Restore link and no panel.
+	 */
+	public function test_same_as_now() {
+		$this->fresh_history();
+		Settings::save( Settings::strict_defaults(), 'rules' );
+		Settings::save( get_option( Settings::OPTION_REVISIONS )[0]['settings'], 'rules' ); // Back to version 1.
+
+		$this->assertSame( array( false, false, true ), array_column( Settings_Tab::history_rows(), 'same' ) );
+		$html = $this->render();
+		$this->assertStringContainsString( 'Same as now', $html );
+		$this->assertStringNotContainsString( 'id="dra-quick-1"', $html );
+		$this->assertStringContainsString( 'id="dra-quick-2"', $html );
+	}
+
+	/**
+	 * Each Restore has its panel under its row, hidden until opened: with JavaScript by a click, without
+	 * it by the link (restore=N), which shows that panel and turns the link into Close. Nothing changes
+	 * until the panel's nonce'd form is posted.
+	 */
+	public function test_restore_panel() {
+		$this->fresh_history();
+		Settings::save( Settings::strict_defaults(), 'rules' );
+
+		$this->assertStringContainsString( 'id="dra-quick-1" hidden>', $this->render() );
+
+		$html = $this->render( array( 'restore' => '1' ) );
+		$this->assertStringContainsString( 'id="dra-quick-1">', $html );
+		$this->assertStringContainsString( 'is-open"', $html );
+		$this->assertStringContainsString( 'aria-expanded="true"', $html );
+		$this->assertStringContainsString( 'Restore version 1, from', $html );
+		$this->assertStringContainsString( '<li>Logged-out visitors: default is now &quot;Allow all except what I block&quot;</li>', $html );
+		$this->assertStringContainsString( 'name="version" value="1"', $html );
+		$this->assertStringContainsString( 'value="' . Settings_Tab::RESTORE . '"', $html );
+		$this->assertSame( Settings::strict_defaults(), get_option( Settings::OPTION ) );
+	}
+
+	/**
+	 * Restore makes the old version current as a new version, keeps the replaced one, and says so in History.
+	 */
+	public function test_restore() {
+		$this->assert_refused( 'handle_restore', Settings_Tab::RESTORE );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$this->fresh_history();
+		$v1 = get_option( Settings::OPTION );
+		Settings::save( Settings::strict_defaults(), 'rules' );
+
+		$this->assertStringContainsString( 'dra_notice=restored', $this->restore( 1 ) );
+		$this->assertSame( $v1, get_option( Settings::OPTION ) );
+		$rows = Settings_Tab::history_rows();
+		$this->assertSame( array( 3, 2, 1 ), array_column( $rows, 'n' ) );
+		$this->assertSame( 'Restored version 1', $rows[0]['changes'][0] );
+		$this->assertSame( Settings::strict_defaults(), Settings::version( 2 ), 'The replaced version is kept.' );
+
+		$this->assertStringContainsString( 'dra_notice=no-changes', $this->restore( 1 ), 'Same as now: nothing to write.' );
+		$this->assertCount( 2, Settings::revisions() );
+		$this->assertStringContainsString( 'dra_notice=restore-unavailable', $this->restore( 99 ) );
+	}
+
+	/**
+	 * A lockdown version can't be restored even by posting the form by hand.
+	 */
+	public function test_restore_refuses_lockdown() {
+		$this->fresh_history();
+		Settings::save( Settings::lockdown(), 'rules' );
+		Settings::save( Settings::defaults(), 'rules' );
+		$this->assertStringContainsString( 'dra_notice=restore-unavailable', $this->restore( 2 ) );
+		$this->assertFalse( Settings::is_lockdown( Settings::load() ) );
 	}
 }

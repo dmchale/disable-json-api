@@ -20,7 +20,7 @@ final class Settings_Tab {
 	/**
 	 * History rows per page.
 	 */
-	const HISTORY_PER_PAGE = 5;
+	const HISTORY_PER_PAGE = 10;
 
 	/**
 	 * The admin-post action, and its nonce action, that downloads the unusable settings.
@@ -38,12 +38,34 @@ final class Settings_Tab {
 	const PREFERENCES = 'disable_rest_api_preferences';
 
 	/**
+	 * The admin-post action, and its nonce action, that restores a version from History.
+	 */
+	const RESTORE = 'disable_rest_api_restore';
+
+	/**
 	 * Adds the tab's form handlers.
 	 */
 	public static function register() {
 		add_action( 'admin_post_' . self::DOWNLOAD_UNUSABLE, array( self::class, 'handle_download_unusable' ) );
 		add_action( 'admin_post_' . self::DELETE_UNUSABLE, array( self::class, 'handle_delete_unusable' ) );
 		add_action( 'admin_post_' . self::PREFERENCES, array( self::class, 'handle_preferences' ) );
+		add_action( 'admin_post_' . self::RESTORE, array( self::class, 'handle_restore' ) );
+	}
+
+	/**
+	 * Handles Restore: stores a kept version as the new current one, the current settings going into
+	 * History first like any save. Restoring a version identical to the current settings writes nothing.
+	 */
+	public static function handle_restore() {
+		check_admin_referer( self::RESTORE );
+		self::check_capability();
+		$n      = isset( $_POST['version'] ) ? absint( $_POST['version'] ) : 0;
+		$target = $n ? Settings::version( $n ) : null;
+		// Gone since the page loaded (dropped off at the cap), unreadable, or lockdown.
+		if ( ! self::restorable( $target ) ) {
+			Admin::redirect( 'restore-unavailable', 'settings' );
+		}
+		Admin::redirect( Settings::save( $target, 'restore', $n ) ? 'restored' : 'no-changes', 'settings' );
 	}
 
 	/**
@@ -128,11 +150,13 @@ final class Settings_Tab {
 	 */
 	public static function notices() {
 		return array(
-			'unusable-deleted'  => array( __( 'Deleted the settings that couldn\'t be used.', 'disable-json-api' ), 'success' ),
-			'unusable-gone'     => array( __( 'There are no settings that couldn\'t be used to download.', 'disable-json-api' ), 'info' ),
-			'preferences-saved' => array( __( 'Settings saved.', 'disable-json-api' ), 'success' ),
-			'no-changes'        => array( __( 'No changes to save.', 'disable-json-api' ), 'info' ),
-			'revisions-invalid' => array( __( 'Nothing was saved: Settings history must be a whole number from 1 to 50.', 'disable-json-api' ), 'error' ),
+			'unusable-deleted'    => array( __( 'Deleted the settings that couldn\'t be used.', 'disable-json-api' ), 'success' ),
+			'unusable-gone'       => array( __( 'There are no settings that couldn\'t be used to download.', 'disable-json-api' ), 'info' ),
+			'preferences-saved'   => array( __( 'Settings saved.', 'disable-json-api' ), 'success' ),
+			'no-changes'          => array( __( 'No changes to save.', 'disable-json-api' ), 'info' ),
+			'restored'            => array( __( 'Restored. The settings you had before are kept in History, so you can undo this.', 'disable-json-api' ), 'success' ),
+			'restore-unavailable' => array( __( 'That version can\'t be restored: it\'s no longer kept, or it can\'t be read.', 'disable-json-api' ), 'error' ),
+			'revisions-invalid'   => array( __( 'Nothing was saved: Settings history must be a whole number from 1 to 50.', 'disable-json-api' ), 'error' ),
 		);
 	}
 
@@ -225,6 +249,7 @@ final class Settings_Tab {
 				'at'       => $revision['made']['at'] ?? null,
 				'user'     => (int) ( $revision['made']['user'] ?? 0 ),
 				'source'   => (string) ( $revision['made']['source'] ?? '' ),
+				'restored' => $revision['made']['restored'] ?? null,
 				'settings' => $revision['settings'],
 			);
 		}
@@ -254,15 +279,31 @@ final class Settings_Tab {
 				if ( '' !== $source ) {
 					$changes[ count( $changes ) - 1 ] .= ' ' . $source;
 				}
+				if ( is_int( $version['restored'] ?? null ) ) {
+					/* translators: %s: version number */
+					array_unshift( $changes, sprintf( __( 'Restored version %s', 'disable-json-api' ), number_format_i18n( $version['restored'] ) ) );
+				}
 			}
 			$rows[] = array(
-				'n'       => $version['n'],
-				'at'      => $version['at'],
-				'by'      => self::made_by( $version ),
-				'changes' => $changes,
+				'n'          => $version['n'],
+				'at'         => $version['at'],
+				'by'         => self::made_by( $version ),
+				'changes'    => $changes,
+				'restorable' => $i > 0 && self::restorable( $version['settings'] ?? null ),
+				'same'       => $i > 0 && ( $version['settings'] ?? null ) === $versions[0]['settings'],
 			);
 		}
 		return $rows;
+	}
+
+	/**
+	 * Whether a version can be restored: it can be read, and it isn't lockdown, which would block everyone.
+	 *
+	 * @param mixed $settings The version's settings.
+	 * @return bool
+	 */
+	private static function restorable( $settings ) {
+		return Settings::usable( $settings ) && ! Settings::is_lockdown( $settings );
 	}
 
 	/**
@@ -397,22 +438,70 @@ final class Settings_Tab {
 	}
 
 	/**
-	 * Prints History: a read-only list for now, 5 rows per page, newest first.
+	 * Prints a version's restore panel, opened under its row like Quick Edit: what restoring would
+	 * change compared with now, then Cancel and Restore (a nonce'd POST) bottom right, under the
+	 * link that opened it. Works without JavaScript.
+	 *
+	 * @param array  $row      The version's History row.
+	 * @param string $page_url History's page, for Cancel.
+	 */
+	private static function render_restore( array $row, $page_url ) {
+		$current = Settings::load();
+		?>
+		<section class="dra-restore" aria-labelledby="dra-restore-h-<?php echo esc_attr( $row['n'] ); ?>">
+			<h3 id="dra-restore-h-<?php echo esc_attr( $row['n'] ); ?>" tabindex="-1">
+				<?php
+				echo esc_html(
+					null === $row['at']
+						/* translators: %s: version number */
+						? sprintf( __( 'Restore version %s?', 'disable-json-api' ), number_format_i18n( $row['n'] ) )
+						/* translators: 1: version number, 2: date and time */
+						: sprintf( __( 'Restore version %1$s, from %2$s?', 'disable-json-api' ), number_format_i18n( $row['n'] ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $row['at'] ) )
+				);
+				?>
+			</h3>
+			<p><?php esc_html_e( 'Compared with your current settings, this will change:', 'disable-json-api' ); ?></p>
+			<ul class="ul-disc">
+				<?php foreach ( self::changes( $current, Settings::version( $row['n'] ) ) as $line ) : ?>
+					<li><?php echo esc_html( $line ); ?></li>
+				<?php endforeach; ?>
+			</ul>
+			<div class="dra-quick-foot">
+				<p class="dra-desc"><?php esc_html_e( 'Your current settings are kept in History first, so you can undo this.', 'disable-json-api' ); ?></p>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="dra-buttons">
+					<input type="hidden" name="action" value="<?php echo esc_attr( self::RESTORE ); ?>">
+					<input type="hidden" name="version" value="<?php echo esc_attr( $row['n'] ); ?>">
+					<?php // The nonce by hand: wp_nonce_field() would repeat its id when every row has a form. ?>
+					<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( self::RESTORE ) ); ?>">
+					<a class="button" href="<?php echo esc_url( $page_url . '#dra-history' ); ?>" data-dra-quick-close><?php esc_html_e( 'Cancel', 'disable-json-api' ); ?></a>
+					<button type="submit" class="button button-primary"><?php esc_html_e( 'Restore', 'disable-json-api' ); ?></button>
+				</form>
+			</div>
+		</section>
+		<?php
+	}
+
+	/**
+	 * Prints History: 10 rows per page, newest first. Each kept version that differs from now has a
+	 * Restore link that opens its panel in place (Close while open), one at a time.
 	 */
 	private static function render_history() {
 		$rows = self::history_rows();
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only picks the page shown.
-		$paged  = isset( $_GET['history_page'] ) ? absint( $_GET['history_page'] ) : 1;
-		$pages  = max( 1, (int) ceil( count( $rows ) / self::HISTORY_PER_PAGE ) );
-		$paged  = min( $pages, max( 1, $paged ) );
-		$first  = ( $paged - 1 ) * self::HISTORY_PER_PAGE;
-		$shown  = array_slice( $rows, $first, self::HISTORY_PER_PAGE );
-		$format = get_option( 'date_format' ) . ' ' . get_option( 'time_format' );
+		$paged    = isset( $_GET['history_page'] ) ? absint( $_GET['history_page'] ) : 1;
+		$pages    = max( 1, (int) ceil( count( $rows ) / self::HISTORY_PER_PAGE ) );
+		$paged    = min( $pages, max( 1, $paged ) );
+		$first    = ( $paged - 1 ) * self::HISTORY_PER_PAGE;
+		$shown    = array_slice( $rows, $first, self::HISTORY_PER_PAGE );
+		$format   = get_option( 'date_format' ) . ' ' . get_option( 'time_format' );
+		$page_url = 1 === $paged ? Admin::url( 'settings' ) : add_query_arg( 'history_page', $paged, Admin::url( 'settings' ) );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only picks which panel is open without JavaScript; restoring is a nonce'd POST.
+		$restore = isset( $_GET['restore'] ) ? absint( $_GET['restore'] ) : 0;
 		?>
 		<h2 id="dra-history"><?php esc_html_e( 'History', 'disable-json-api' ); ?></h2>
 		<p class="dra-desc"><?php esc_html_e( 'Every change to your rules is kept here, newest first.', 'disable-json-api' ); ?></p>
 		<div class="dra-scroll">
-		<table class="widefat striped dra-history">
+		<table class="widefat dra-history">
 			<thead>
 				<tr>
 					<th scope="col"><?php esc_html_e( 'Version', 'disable-json-api' ); ?></th>
@@ -424,7 +513,13 @@ final class Settings_Tab {
 			</thead>
 			<tbody>
 				<?php foreach ( $shown as $i => $row ) : ?>
-					<tr>
+					<?php
+					$quick = $row['restorable'] && ! $row['same'];
+					$open  = $quick && $row['n'] === $restore;
+					// Stripes set here: hidden panel rows would throw off :nth-child.
+					$class = trim( ( $i % 2 ? 'dra-alt' : '' ) . ( $open ? ' is-open' : '' ) );
+					?>
+					<tr<?php echo $class ? ' class="' . esc_attr( $class ) . '"' : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped. ?>>
 						<td><?php echo esc_html( number_format_i18n( $row['n'] ) ); ?></td>
 						<td><?php echo null === $row['at'] ? '' : esc_html( wp_date( $format, $row['at'] ) ); ?></td>
 						<td><?php echo esc_html( $row['by'] ); ?></td>
@@ -432,9 +527,27 @@ final class Settings_Tab {
 						<td>
 							<?php if ( 0 === $first + $i ) : ?>
 								<span class="dra-current"><?php esc_html_e( 'Current', 'disable-json-api' ); ?></span>
+							<?php elseif ( $row['same'] ) : ?>
+								<span class="dra-desc"><?php esc_html_e( 'Same as now', 'disable-json-api' ); ?></span>
+							<?php elseif ( $quick ) : ?>
+								<a href="<?php echo esc_url( $open ? $page_url . '#dra-history' : add_query_arg( 'restore', $row['n'], $page_url ) . '#dra-quick-' . $row['n'] ); ?>" data-dra-quick="dra-quick-<?php echo esc_attr( $row['n'] ); ?>" aria-expanded="<?php echo $open ? 'true' : 'false'; ?>" aria-controls="dra-quick-<?php echo esc_attr( $row['n'] ); ?>">
+									<span class="dra-quick-label" data-dra-open="<?php esc_attr_e( 'Restore', 'disable-json-api' ); ?>" data-dra-close="<?php esc_attr_e( 'Close', 'disable-json-api' ); ?>"><?php echo $open ? esc_html__( 'Close', 'disable-json-api' ) : esc_html__( 'Restore', 'disable-json-api' ); ?></span><span class="screen-reader-text">
+										<?php
+										/* translators: %s: version number */
+										echo esc_html( sprintf( __( 'version %s', 'disable-json-api' ), number_format_i18n( $row['n'] ) ) );
+										?>
+									</span>
+								</a>
 							<?php endif; ?>
 						</td>
 					</tr>
+					<?php if ( $quick ) : ?>
+						<tr class="dra-quick" id="dra-quick-<?php echo esc_attr( $row['n'] ); ?>"<?php echo $open ? '' : ' hidden'; ?>>
+							<?php // The panel starts under "Saved" and runs to the end, so its buttons sit under the link. ?>
+							<td class="dra-quick-gutter"></td>
+							<td colspan="4"><?php self::render_restore( $row, $page_url ); ?></td>
+						</tr>
+					<?php endif; ?>
 				<?php endforeach; ?>
 			</tbody>
 		</table>

@@ -26,6 +26,38 @@
 		}
 	} );
 
+	// History, Quick Edit style: Restore opens its panel in place and becomes Close; Cancel
+	// closes it too. Without JS both are links that reload the page in the same state.
+	function setQuick( link, open ) {
+		var label = link.querySelector( '.dra-quick-label' );
+		document.getElementById( link.getAttribute( 'data-dra-quick' ) ).hidden = ! open;
+		link.closest( 'tr' ).classList.toggle( 'is-open', open );
+		link.setAttribute( 'aria-expanded', open ? 'true' : 'false' );
+		label.textContent = label.getAttribute( open ? 'data-dra-close' : 'data-dra-open' );
+	}
+	document.addEventListener( 'click', function ( event ) {
+		var link = event.target.closest( 'a[data-dra-quick]' );
+		var close = event.target.closest( '[data-dra-quick-close]' );
+		var open;
+		if ( link ) {
+			event.preventDefault();
+			open = 'true' !== link.getAttribute( 'aria-expanded' );
+			// One open at a time, like Quick Edit.
+			document.querySelectorAll( 'a[data-dra-quick][aria-expanded="true"]' ).forEach( function ( other ) {
+				setQuick( other, false );
+			} );
+			setQuick( link, open );
+			if ( open ) {
+				document.getElementById( link.getAttribute( 'data-dra-quick' ) ).querySelector( 'h3' ).focus();
+			}
+		} else if ( close ) {
+			event.preventDefault();
+			link = document.querySelector( 'a[data-dra-quick="' + close.closest( 'tr' ).id + '"]' );
+			setQuick( link, false );
+			link.focus();
+		}
+	} );
+
 	// A form with data-dra-guard has the browser ask before leaving the page while it has unsaved changes.
 	function changed( guarded ) {
 		return Array.prototype.some.call( guarded.elements, function ( field ) {

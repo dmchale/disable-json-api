@@ -54,14 +54,16 @@ final class Settings {
 	 * changes nothing writes nothing, not even a revision.
 	 *
 	 * Each revision is array( 'at' => time of this save, 'user' => who made it, 'source' => where it was
-	 * made, 'settings' => what it replaced, 'n' => that version's number, 'made' => how that version
-	 * was made, as current_version() gives it ); the settings carry their own `schema`.
+	 * made, 'restored' => the version number a restore brought back, 'settings' => what it replaced,
+	 * 'n' => that version's number, 'made' => how that version was made, as current_version() gives
+	 * it ); the settings carry their own `schema`.
 	 *
-	 * @param array  $settings The new settings.
-	 * @param string $source   Where the save was made, a fixed key, e.g. 'rules', 'overview' or 'lockdown-reset'.
+	 * @param array    $settings The new settings.
+	 * @param string   $source   Where the save was made, a fixed key, e.g. 'rules', 'overview' or 'restore'.
+	 * @param int|null $restored For a restore, the number of the version it brings back.
 	 * @return bool False when nothing changed.
 	 */
-	public static function save( array $settings, $source ) {
+	public static function save( array $settings, $source, $restored = null ) {
 		$previous = self::load();
 		if ( $previous === $settings ) {
 			return false;
@@ -76,6 +78,7 @@ final class Settings {
 				'at'       => time(),
 				'user'     => get_current_user_id(),
 				'source'   => $source,
+				'restored' => $restored,
 				'settings' => $previous,
 				'n'        => $made['n'],
 				'made'     => array_diff_key( $made, array( 'n' => 0 ) ),
@@ -203,13 +206,33 @@ final class Settings {
 		}
 		if ( $latest ) {
 			return array(
-				'n'      => $latest['n'] + 1,
-				'at'     => $latest['at'],
-				'user'   => (int) ( $latest['user'] ?? 0 ),
-				'source' => (string) ( $latest['source'] ?? '' ),
+				'n'        => $latest['n'] + 1,
+				'at'       => $latest['at'],
+				'user'     => (int) ( $latest['user'] ?? 0 ),
+				'source'   => (string) ( $latest['source'] ?? '' ),
+				'restored' => is_int( $latest['restored'] ?? null ) ? $latest['restored'] : null,
 			);
 		}
 		return array( 'n' => 1 ) + self::origin( $settings );
+	}
+
+	/**
+	 * One version's settings, by number: the current one or a kept one. Null when it isn't kept (too
+	 * old, or it couldn't be used).
+	 *
+	 * @param int $n Version number.
+	 * @return mixed
+	 */
+	public static function version( $n ) {
+		if ( self::current_version()['n'] === $n ) {
+			return self::load();
+		}
+		foreach ( self::revisions() as $revision ) {
+			if ( $revision['n'] === $n ) {
+				return $revision['settings'];
+			}
+		}
+		return null;
 	}
 
 	/**

@@ -887,3 +887,72 @@
 	border-radius: 2px;
 	font-size: 12px;
 }
+
+/* Tighter rows, and stripes set per version (dra-alt), since hidden panel rows break :nth-child. */
+.dra-history td {
+	padding: 6px 10px;
+}
+
+.dra-history tr.dra-alt td {
+	background: #f6f7f7;
+}
+
+/* Restore opens a panel under its version, like Quick Edit: the open row and its panel read as one
+   block, one tint and one blue edge. */
+.dra-history tr.is-open td,
+.dra-history .dra-quick td {
+	background: #f0f6fc;
+}
+
+.dra-history tr.is-open td:first-child,
+.dra-history .dra-quick td:first-child {
+	box-shadow: inset 4px 0 0 #2271b1;
+}
+
+/* The panel: a white card under the row, the block closed off by a border before the next version. */
+.dra-history .dra-quick td {
+	padding: 0 10px 12px;
+	border-top: 0;
+	border-bottom: 1px solid #c3c4c7;
+}
+
+.dra-restore {
+	padding: 12px 14px;
+	background: #fff;
+	border: 1px solid #c3c4c7;
+}
+
+.dra-restore h3 {
+	margin: 0 0 6px;
+	font-size: 14px;
+}
+
+/* Two columns when there's room; the gap is wide enough for the second column's bullets, which hang
+   outside their text, and a line never splits across columns. */
+.dra-restore ul {
+	margin: 0 0 8px 18px;
+	columns: 2 320px;
+	column-gap: 40px;
+}
+
+.dra-restore li {
+	break-inside: avoid;
+}
+
+/* Note on the left, buttons bottom right, under the Restore link that opened the panel. */
+.dra-quick-foot {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.dra-quick-foot .dra-desc,
+.dra-quick-foot .dra-buttons {
+	margin: 0;
+}
+
+.dra-quick-foot .dra-buttons {
+	margin-left: auto;
+}
