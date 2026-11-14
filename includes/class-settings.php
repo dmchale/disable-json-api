@@ -104,9 +104,6 @@ final class Settings {
 	/**
 	 * The settings to enforce.
 	 *
-	 * Shortcut: unusable settings skip fallback step 4 (lockdown when History has entries but none is
-	 * usable) and fall through to steps 2 and 3, and no notice is shown. Add both with the notices (6.6).
-	 *
 	 * @return array
 	 */
 	public static function load() {
@@ -120,7 +117,7 @@ final class Settings {
 		}
 
 		if ( ! self::usable( $stored ) ) {
-			return self::set_aside( $missing );
+			return self::set_aside( $stored, $missing );
 		}
 
 		return $stored;
@@ -137,46 +134,78 @@ final class Settings {
 	}
 
 	/**
-	 * The settings in the newest revision this code can read (fallback step 1, 6.6).
+	 * The newest revision whose settings this code can read (fallback step 1, 6.6).
 	 *
-	 * @return array|null Null when there's none.
+	 * @return array|null The whole revision, or null when there's none.
 	 */
 	private static function latest_usable_revision() {
 		$revisions = get_option( self::OPTION_REVISIONS, array() );
 		foreach ( is_array( $revisions ) ? $revisions : array() as $revision ) {
 			if ( self::usable( $revision['settings'] ?? null ) ) {
-				return $revision['settings'];
+				return $revision;
 			}
 		}
 		return null;
 	}
 
 	/**
-	 * Moves the unusable stored value, byte for byte, to its backup (replacing an older one) and stores
-	 * the fallback in its place, so the next load uses that instead of treating the site as new (6.6).
-	 * If the backup can't be written, the fallback is used for this request only and the value stays
-	 * where it is: nothing is destroyed.
+	 * Moves the unusable stored value to its backup (replacing an older one), with a record of what
+	 * happened, and stores the fallback in its place, so the next load uses that instead of treating the
+	 * site as new (6.6). If the backup can't be written, the fallback is used for this request only and
+	 * the value stays where it is: nothing is destroyed.
 	 *
+	 * The backup is array( 'raw' => the stored bytes, 'at' => when, 'reason' => 'damaged' or 'newer',
+	 * 'in_use' => 'revision', '1x', 'defaults', 'strict' or 'lockdown', 'revision_at' => that revision's
+	 * time or null ).
+	 *
+	 * @param mixed  $stored  What get_option() returned.
 	 * @param object $missing Sentinel get_option() returns for a missing row.
 	 * @return array
 	 */
-	private static function set_aside( $missing ) {
+	private static function set_aside( $stored, $missing ) {
 		global $wpdb;
 
 		// get_option() can't return a value that doesn't unserialize, so read the stored bytes.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the raw row, once, only when the settings are unusable.
 		$raw      = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::OPTION ) );
-		$settings = self::latest_usable_revision() ?? self::from_scratch( $missing );
+		$revision = self::latest_usable_revision();
+		$in_use   = 'revision';
+		if ( $revision ) {
+			$settings = $revision['settings'];
+		} elseif ( array() !== get_option( self::OPTION_REVISIONS, array() ) ) {
+			// Step 4: History has entries (or is itself unreadable) but none can be used.
+			$in_use   = 'lockdown';
+			$settings = self::lockdown();
+		} else {
+			$settings = self::from_scratch( $missing, $in_use );
+		}
 
 		if ( null !== $raw ) {
-			update_option( self::OPTION_UNUSABLE, $raw, false );
+			$backup = array(
+				'raw'         => $raw,
+				'at'          => time(),
+				'reason'      => is_array( $stored ) && is_int( $stored['schema'] ?? null ) && $stored['schema'] > self::SCHEMA ? 'newer' : 'damaged',
+				'in_use'      => $in_use,
+				'revision_at' => $revision['at'] ?? null,
+			);
+			update_option( self::OPTION_UNUSABLE, $backup, false );
 			// update_option() also returns false when the backup already held this value, so check what's stored.
-			if ( get_option( self::OPTION_UNUSABLE ) === $raw ) {
+			if ( get_option( self::OPTION_UNUSABLE ) === $backup ) {
 				update_option( self::OPTION, $settings, true );
 			}
 		}
 
 		return $settings;
+	}
+
+	/**
+	 * The record of the last settings that couldn't be used (set_aside()), or null when there's none.
+	 *
+	 * @return array|null
+	 */
+	public static function unusable() {
+		$backup = get_option( self::OPTION_UNUSABLE, null );
+		return is_array( $backup ) && isset( $backup['raw'], $backup['at'], $backup['reason'], $backup['in_use'] ) ? $backup : null;
 	}
 
 	/**
@@ -199,15 +228,40 @@ final class Settings {
 	 * defaults when 1.x data exists but can't be migrated, otherwise the fresh defaults (7.6, 7.9, 7.10).
 	 *
 	 * @param object $missing Sentinel get_option() returns for a missing row.
+	 * @param string $source  Set to which it was: '1x', 'strict' or 'defaults'.
 	 * @return array
 	 */
-	private static function from_scratch( $missing ) {
+	private static function from_scratch( $missing, &$source = '' ) {
 		$old = get_option( self::OPTION_1X, $missing );
 		if ( $old !== $missing ) {
-			return Migration::from_1x( $old, wp_roles()->is_role( 'none' ), time() ) ?? self::strict_defaults();
+			$migrated = Migration::from_1x( $old, wp_roles()->is_role( 'none' ), time() );
+			$source   = null === $migrated ? 'strict' : '1x';
+			return $migrated ?? self::strict_defaults();
 		}
 
-		return get_option( self::OPTION_PRE_16, $missing ) === $missing ? self::defaults() : self::strict_defaults();
+		$source = get_option( self::OPTION_PRE_16, $missing ) === $missing ? 'defaults' : 'strict';
+		return 'defaults' === $source ? self::defaults() : self::strict_defaults();
+	}
+
+	/**
+	 * Lockdown (6.6 step 4): no logged-out rules and no roles, which denies everyone (6.7) except users
+	 * who can change these settings.
+	 *
+	 * @return array
+	 */
+	public static function lockdown() {
+		return array( 'schema' => self::SCHEMA );
+	}
+
+	/**
+	 * Whether these settings are the lockdown shape. Detected by shape, with no flag (6.6), so lockdown
+	 * ends as soon as anything else is stored.
+	 *
+	 * @param array $settings Settings::load().
+	 * @return bool
+	 */
+	public static function is_lockdown( array $settings ) {
+		return ! isset( $settings['logged_out'] ) && ! isset( $settings['roles'] );
 	}
 
 	/**

@@ -47,6 +47,7 @@ final class Admin {
 		Overview_Tab::register();
 		Rules_Tab::register();
 		Denied_Tab::register();
+		Notices::register();
 	}
 
 	/**

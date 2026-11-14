@@ -259,9 +259,10 @@ class Test_Settings extends WP_UnitTestCase {
 	 *
 	 * @dataProvider unusable_raw
 	 *
-	 * @param string $raw Raw stored option_value.
+	 * @param string $raw    Raw stored option_value.
+	 * @param string $reason Expected reason in the backup's record.
 	 */
-	public function test_unusable_set_aside_and_1x_migrated_again( $raw ) {
+	public function test_unusable_set_aside_and_1x_migrated_again( $raw, $reason ) {
 		add_option( Settings::OPTION_1X, array( 'roles' => array( 'none' => array( 'default_allow' => true ) ) ) );
 		$this->store_raw( $raw );
 
@@ -275,7 +276,12 @@ class Test_Settings extends WP_UnitTestCase {
 			$settings['logged_out']
 		);
 		$this->assertArrayHasKey( 'migration', $settings );
-		$this->assertSame( $raw, get_option( Settings::OPTION_UNUSABLE ) );
+		$backup = Settings::unusable();
+		$this->assertSame( $raw, $backup['raw'] );
+		$this->assertSame( $reason, $backup['reason'] );
+		$this->assertSame( '1x', $backup['in_use'] );
+		$this->assertNull( $backup['revision_at'] );
+		$this->assertEqualsWithDelta( time(), $backup['at'], 5 );
 		$this->assertArrayNotHasKey( Settings::OPTION_UNUSABLE, wp_load_alloptions(), 'Must not be autoloaded.' );
 		$this->assertSame( $settings, get_option( Settings::OPTION ) );
 
@@ -291,12 +297,14 @@ class Test_Settings extends WP_UnitTestCase {
 		$this->store_raw( 'a:2:{i:0;}' );
 		$this->assertSame( Settings::defaults(), Settings::load() );
 		$this->assertSame( Settings::defaults(), get_option( Settings::OPTION ) );
+		$this->assertSame( 'defaults', Settings::unusable()['in_use'] );
 
 		delete_option( Settings::OPTION_UNUSABLE );
 		delete_option( Settings::OPTION );
 		add_option( Settings::OPTION_PRE_16, array( '/wp/v2/posts' ) );
 		$this->store_raw( 'a:2:{i:0;}' );
 		$this->assertSame( Settings::strict_defaults(), Settings::load() );
+		$this->assertSame( 'strict', Settings::unusable()['in_use'] );
 	}
 
 	/**
@@ -306,9 +314,9 @@ class Test_Settings extends WP_UnitTestCase {
 	 */
 	public function unusable_raw() {
 		return array(
-			'does not unserialize' => array( 'a:2:{i:0;}' ),
-			'string'               => array( serialize( 'garbage' ) ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- building a raw stored value.
-			'newer schema'         => array( serialize( array( 'schema' => Settings::SCHEMA + 1 ) ) ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- building a raw stored value.
+			'does not unserialize' => array( 'a:2:{i:0;}', 'damaged' ),
+			'string'               => array( serialize( 'garbage' ), 'damaged' ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- building a raw stored value.
+			'newer schema'         => array( serialize( array( 'schema' => Settings::SCHEMA + 1 ) ), 'newer' ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- building a raw stored value.
 		);
 	}
 
@@ -321,7 +329,7 @@ class Test_Settings extends WP_UnitTestCase {
 
 		$this->assertSame( Settings::defaults(), Settings::load() );
 
-		$this->assertSame( 'a:2:{i:0;}', get_option( Settings::OPTION_UNUSABLE ) );
+		$this->assertSame( 'a:2:{i:0;}', Settings::unusable()['raw'] );
 		$this->assertSame( Settings::defaults(), get_option( Settings::OPTION ) );
 	}
 
@@ -376,28 +384,72 @@ class Test_Settings extends WP_UnitTestCase {
 
 		$this->assertSame( $older, Settings::load() );
 		$this->assertSame( $older, get_option( Settings::OPTION ) );
-		$this->assertSame( 'a:2:{i:0;}', get_option( Settings::OPTION_UNUSABLE ) );
+		$backup = Settings::unusable();
+		$this->assertSame( 'a:2:{i:0;}', $backup['raw'] );
+		$this->assertSame( 'damaged', $backup['reason'] );
+		$this->assertSame( 'revision', $backup['in_use'] );
+		$this->assertSame( 2, $backup['revision_at'] );
 	}
 
 	/**
-	 * With no usable revision, the later steps still apply.
+	 * History has entries (or is itself unreadable) but none can be used: lockdown, stored, even when a
+	 * 1.x option exists (6.6, fallback step 4). Lockdown denies logged-out visitors and every role.
 	 *
-	 * Shortcut: this pins today's behaviour; step 4 (lockdown) replaces it, so this test changes then.
+	 * @dataProvider unusable_history
+	 *
+	 * @param mixed $history Stored revisions.
 	 */
-	public function test_no_usable_revision_falls_through() {
-		add_option(
-			Settings::OPTION_REVISIONS,
-			array(
-				array(
-					'at'       => 1,
-					'user'     => 1,
-					'settings' => 'garbage',
-				),
-			)
-		);
+	public function test_no_usable_revision_locks_down( $history ) {
+		add_option( Settings::OPTION_1X, array( 'roles' => array( 'none' => array( 'default_allow' => true ) ) ) );
+		add_option( Settings::OPTION_REVISIONS, $history );
 		$this->store_raw( 'a:2:{i:0;}' );
 
+		$settings = Settings::load();
+		$this->assertSame( Settings::lockdown(), $settings );
+		$this->assertTrue( Settings::is_lockdown( $settings ) );
+		$this->assertSame( Settings::lockdown(), get_option( Settings::OPTION ) );
+		$this->assertSame( 'lockdown', Settings::unusable()['in_use'] );
+
+		$this->assertFalse( Access::is_allowed( $settings, array(), '/wp/v2/posts', 'wp/v2' ) );
+		$this->assertFalse( Access::is_allowed( $settings, array( 'subscriber' ), '/wp/v2/posts', 'wp/v2' ) );
+	}
+
+	/**
+	 * Histories with entries, none usable.
+	 *
+	 * @return array
+	 */
+	public function unusable_history() {
+		return array(
+			'unreadable revision' => array(
+				array(
+					array(
+						'at'       => 1,
+						'user'     => 1,
+						'settings' => 'garbage',
+					),
+				),
+			),
+			'history not a list'  => array( 'garbage' ),
+		);
+	}
+
+	/**
+	 * An empty History isn't "entries none of which can be used": the earlier steps apply.
+	 */
+	public function test_empty_history_does_not_lock_down() {
+		add_option( Settings::OPTION_REVISIONS, array() );
+		$this->store_raw( 'a:2:{i:0;}' );
 		$this->assertSame( Settings::defaults(), Settings::load() );
+	}
+
+	/**
+	 * Only the lockdown shape counts as lockdown.
+	 */
+	public function test_is_lockdown() {
+		$this->assertTrue( Settings::is_lockdown( Settings::lockdown() ) );
+		$this->assertFalse( Settings::is_lockdown( Settings::defaults() ) );
+		$this->assertFalse( Settings::is_lockdown( Settings::strict_defaults() ) );
 	}
 
 	/**

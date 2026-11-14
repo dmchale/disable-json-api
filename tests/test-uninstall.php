@@ -40,6 +40,8 @@ class Test_Uninstall extends WP_UnitTestCase {
 	public function test_deletes_options_on_every_site() {
 		$this->store_options();
 		update_option( 'unrelated_option', 'kept' );
+		$user = self::factory()->user->create();
+		update_user_meta( $user, 'disable_rest_api_dismissed_notices', array( 'x' => '1' ) );
 
 		$other = is_multisite() ? self::factory()->blog->create() : null;
 		if ( $other ) {
@@ -55,6 +57,7 @@ class Test_Uninstall extends WP_UnitTestCase {
 
 		$this->assertOptionsGone();
 		$this->assertSame( 'kept', get_option( 'unrelated_option' ) );
+		$this->assertSame( '', get_user_meta( $user, 'disable_rest_api_dismissed_notices', true ), 'Notice dismissals should be deleted.' );
 
 		if ( $other ) {
 			switch_to_blog( $other );
