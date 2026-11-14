@@ -141,7 +141,7 @@ final class Denied_Tab {
 		?>
 		<div class="dra-box dra-intro">
 			<div>
-				<p><?php esc_html_e( 'View all recently blocked requests below. Allow any that you want from here.', 'disable-json-api' ); ?></p>
+				<p><?php esc_html_e( 'View all recently blocked requests below. Allow any endpoints that you want from here.', 'disable-json-api' ); ?></p>
 				<p class="dra-desc">
 					<?php
 					/* translators: %d: how many entries the log keeps */
