@@ -83,7 +83,7 @@ class Test_Denied_Log extends WP_UnitTestCase {
 		$this->assertFalse( $entry['signed_in'] );
 		$this->assertSame( '/wp/v2/users/(?P<id>[\d]+)', $entry['route'] );
 		$this->assertSame( 1, $entry['count'] );
-		$this->assertFalse( $entry['ignored'] );
+		$this->assertArrayNotHasKey( 'ignored', $entry, 'Ignored keys live in their own option.' );
 		$this->assertNull( $entry['inside'] );
 		$this->assertSame( array( '~logged-out' => array( 'prefixes', '/wp/v2/users' ) ), $entry['reasons'] );
 		$this->assertFalse( wp_load_alloptions()[ Denied_Log::OPTION ] ?? false, 'The log must not be autoloaded.' );
@@ -143,14 +143,30 @@ class Test_Denied_Log extends WP_UnitTestCase {
 		$this->get( '/wp/v2/users' );
 		$this->assertTrue( Denied_Log::set_ignored( '~logged-out /wp/v2/users', true ) );
 		$this->get( '/wp/v2/users' );
-		$this->assertTrue( $this->log()['~logged-out /wp/v2/users']['ignored'] );
+		$this->assertTrue( Denied_Log::entries()['~logged-out /wp/v2/users']['ignored'] );
 		$this->assertSame( 2, $this->log()['~logged-out /wp/v2/users']['count'] );
 
 		$this->assertTrue( Denied_Log::set_ignored( '~logged-out /wp/v2/users', false ) );
-		$this->assertFalse( $this->log()['~logged-out /wp/v2/users']['ignored'] );
+		$this->assertFalse( Denied_Log::entries()['~logged-out /wp/v2/users']['ignored'] );
 
 		$this->assertFalse( Denied_Log::set_ignored( 'made-up', true ) );
 		$this->assertArrayNotHasKey( 'made-up', $this->log() );
+		$this->assertArrayNotHasKey( 'made-up', get_option( Denied_Log::IGNORED ) );
+	}
+
+	/**
+	 * A blocked request that read the log just before an Ignore, and writes its copy back just
+	 * after, doesn't undo the Ignore.
+	 */
+	public function test_ignore_survives_a_concurrent_log_write() {
+		$this->level( 'vigilant' );
+		$this->get( '/wp/v2/users' );
+		$copy = $this->log();
+
+		Denied_Log::set_ignored( '~logged-out /wp/v2/users', true );
+		update_option( Denied_Log::OPTION, $copy );
+
+		$this->assertTrue( Denied_Log::entries()['~logged-out /wp/v2/users']['ignored'] );
 	}
 
 	/**
@@ -223,18 +239,19 @@ class Test_Denied_Log extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Past the cap, a new entry drops the one seen least recently, ignored or not.
+	 * Past the cap, a new entry drops the one seen least recently, ignored or not. An ignored one
+	 * stays ignored, so it comes back ignored if it's logged again.
 	 */
 	public function test_cap_drops_least_recent() {
 		$log = array();
 		for ( $i = 0; $i < Denied_Log::CAP; $i++ ) {
 			$log[ "~logged-out /r$i" ] = array(
-				'last'    => 1000 + $i,
-				'count'   => 1,
-				'ignored' => 0 === $i,
+				'last'  => 1000 + $i,
+				'count' => 1,
 			);
 		}
 		update_option( Denied_Log::OPTION, $log );
+		Denied_Log::set_ignored( '~logged-out /r0', true );
 
 		$this->get( '/wp/v2/users' );
 
@@ -243,6 +260,7 @@ class Test_Denied_Log extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( '~logged-out /r0', $log );
 		$this->assertArrayHasKey( '~logged-out /r1', $log );
 		$this->assertArrayHasKey( '~logged-out /wp/v2/users', $log );
+		$this->assertArrayHasKey( '~logged-out /r0', get_option( Denied_Log::IGNORED ) );
 	}
 
 	/**

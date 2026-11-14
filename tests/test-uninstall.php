@@ -12,9 +12,9 @@ class Test_Uninstall extends WP_UnitTestCase {
 
 	/**
 	 * Every option uninstall must delete: the 2.0 rules, their unusable backup, preferences, the
-	 * denied log and both 1.x options.
+	 * denied log and its ignored keys, and both 1.x options.
 	 */
-	const OPTIONS = array( 'disable_rest_api_rules', 'disable_rest_api_rules_unusable', 'disable_rest_api_preferences', 'disable_rest_api_denied_log', 'disable_rest_api_options', 'DRA_route_whitelist' );
+	const OPTIONS = array( 'disable_rest_api_rules', 'disable_rest_api_rules_unusable', 'disable_rest_api_preferences', 'disable_rest_api_denied_log', 'disable_rest_api_denied_ignored', 'disable_rest_api_options', 'DRA_route_whitelist' );
 
 	/**
 	 * Stores every option on the current site.

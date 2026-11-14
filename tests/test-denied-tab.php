@@ -39,6 +39,7 @@ class Test_Denied_Tab extends WP_UnitTestCase {
 	 */
 	public function test_clear_log() {
 		update_option( Denied_Log::OPTION, array( 'a' => self::entry( '/wp/v2/users' ) ) );
+		update_option( Denied_Log::IGNORED, array( 'a' => true ) );
 		add_filter(
 			'wp_redirect',
 			function ( $location ) {
@@ -72,6 +73,7 @@ class Test_Denied_Tab extends WP_UnitTestCase {
 			$this->assertStringContainsString( 'dra_notice=log-cleared', $e->getMessage() );
 		}
 		$this->assertFalse( get_option( Denied_Log::OPTION ) );
+		$this->assertFalse( get_option( Denied_Log::IGNORED ), 'Clearing forgets the ignored keys too.' );
 		$this->assertStringContainsString( 'Cleared the denied log.', $this->render( array( 'dra_notice' => 'log-cleared' ) ) );
 	}
 
@@ -81,15 +83,14 @@ class Test_Denied_Tab extends WP_UnitTestCase {
 	public function test_clear_log_button() {
 		$this->assertStringNotContainsString( 'Clear log', $this->render() );
 
-		$ignored            = self::entry( '/wp/v2/posts' );
-		$ignored['ignored'] = true;
 		update_option(
 			Denied_Log::OPTION,
 			array(
 				'a' => self::entry( '/wp/v2/users' ),
-				'b' => $ignored,
+				'b' => self::entry( '/wp/v2/posts' ),
 			)
 		);
+		update_option( Denied_Log::IGNORED, array( 'b' => true ) );
 		$html = $this->render();
 		$this->assertStringContainsString( 'Clear log', $html );
 		$this->assertStringContainsString( 'value="' . Denied_Tab::CLEAR . '"', $html );
@@ -236,7 +237,6 @@ class Test_Denied_Tab extends WP_UnitTestCase {
 			'count'     => $count,
 			'first'     => $last,
 			'last'      => $last,
-			'ignored'   => false,
 			'reasons'   => $reasons,
 			'inside'    => null,
 		);
@@ -266,9 +266,10 @@ class Test_Denied_Tab extends WP_UnitTestCase {
 				'b' => self::entry( '/wp/v2/pages', 50 ),
 				'c' => self::entry( '/wp/v2/comments', 9 ) + array(),
 				'd' => self::entry( '/wp/v2/users/me', 2, 1000, array( 'subscriber' => null ), array( 'subscriber' ) ),
-				'e' => array( 'ignored' => true ) + self::entry( '/wp/v2/media', 99 ),
+				'e' => self::entry( '/wp/v2/media', 99 ),
 			)
 		);
+		update_option( Denied_Log::IGNORED, array( 'e' => true ) );
 
 		$html = $this->render();
 		$this->assertLessThan( strpos( $html, 'Logged-out visitors' ), strpos( $html, '/wp/v2/users/me' ) );

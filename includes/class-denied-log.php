@@ -20,6 +20,12 @@ final class Denied_Log {
 	const OPTION = 'disable_rest_api_denied_log';
 
 	/**
+	 * Keys of ignored entries, key => true. Apart from the log, which every blocked request rewrites,
+	 * so a request writing its copy of the log at the same moment can't undo an Ignore.
+	 */
+	const IGNORED = 'disable_rest_api_denied_ignored';
+
+	/**
 	 * Most entries kept; past it one is dropped (make_room()).
 	 */
 	const CAP = 200;
@@ -69,7 +75,7 @@ final class Denied_Log {
 
 		sort( $roles );
 		$key = ( $signed_in ? 'signed-in:' . implode( ',', $roles ) : self::LOGGED_OUT ) . ' ' . $route;
-		$log = self::entries();
+		$log = self::stored();
 
 		if ( isset( $log[ $key ] ) ) {
 			if ( 'normal' === $level && $now - (int) ( $log[ $key ]['last'] ?? 0 ) < self::THROTTLE ) {
@@ -83,7 +89,6 @@ final class Denied_Log {
 				'route'     => $route,
 				'count'     => 0,
 				'first'     => $now,
-				'ignored'   => false,
 			);
 			$log   = self::make_room( $log );
 		}
@@ -98,13 +103,37 @@ final class Denied_Log {
 	}
 
 	/**
-	 * The stored entries, key => entry; anything malformed is left out.
+	 * The entries, key => entry, each with whether it's `ignored`; anything malformed is left out.
 	 *
 	 * @return array
 	 */
 	public static function entries() {
+		$ignored = self::ignored_keys();
+		$log     = self::stored();
+		foreach ( $log as $key => $entry ) {
+			$log[ $key ]['ignored'] = isset( $ignored[ $key ] );
+		}
+		return $log;
+	}
+
+	/**
+	 * The log as stored, without the ignored flags; anything malformed is left out.
+	 *
+	 * @return array
+	 */
+	private static function stored() {
 		$log = get_option( self::OPTION, array() );
 		return is_array( $log ) ? array_filter( $log, 'is_array' ) : array();
+	}
+
+	/**
+	 * The ignored keys, key => true.
+	 *
+	 * @return array
+	 */
+	private static function ignored_keys() {
+		$keys = get_option( self::IGNORED, array() );
+		return is_array( $keys ) ? $keys : array();
 	}
 
 	/**
@@ -134,20 +163,33 @@ final class Denied_Log {
 	}
 
 	/**
-	 * Marks one entry ignored, or not. It stays in the log and keeps counting either way.
+	 * Marks one entry ignored, or not. It stays in the log and keeps counting either way, and an
+	 * ignored entry the cap drops is still ignored if it's logged again.
 	 *
 	 * @param string $key     Entry key.
 	 * @param bool   $ignored Whether to ignore it.
 	 * @return bool False when there's no such entry (e.g. dropped by the cap since the page loaded).
 	 */
 	public static function set_ignored( $key, $ignored ) {
-		$log = self::entries();
-		if ( ! isset( $log[ $key ] ) ) {
+		if ( ! isset( self::stored()[ $key ] ) ) {
 			return false;
 		}
-		$log[ $key ]['ignored'] = (bool) $ignored;
-		update_option( self::OPTION, $log, false );
+		$keys = self::ignored_keys();
+		if ( $ignored ) {
+			$keys[ $key ] = true;
+		} else {
+			unset( $keys[ $key ] );
+		}
+		update_option( self::IGNORED, $keys, false );
 		return true;
+	}
+
+	/**
+	 * Deletes every entry and forgets which were ignored.
+	 */
+	public static function clear() {
+		delete_option( self::OPTION );
+		delete_option( self::IGNORED );
 	}
 
 	/**

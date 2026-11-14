@@ -81,7 +81,7 @@ final class Denied_Tab {
 			wp_die( esc_html__( 'Sorry, you are not allowed to change these settings.', 'disable-json-api' ), 403 );
 		}
 
-		delete_option( Denied_Log::OPTION );
+		Denied_Log::clear();
 		Admin::redirect( 'log-cleared', 'denied' );
 	}
 
