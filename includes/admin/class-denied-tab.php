@@ -410,8 +410,8 @@ final class Denied_Tab {
 		// Only for an endpoint the site still has: the Rules tab can't show one that's gone.
 		$options = null === $route ? null : rest_get_server()->get_route_options( $route );
 		if ( is_array( $options ) ) {
-			$reasons   = is_array( $entry['reasons'] ?? null ) ? $entry['reasons'] : array();
-			$url       = add_query_arg(
+			$reasons = is_array( $entry['reasons'] ?? null ) ? $entry['reasons'] : array();
+			$url     = add_query_arg(
 				array(
 					'role'     => rawurlencode( (string) ( array_key_first( $reasons ) ?? Rules_Tab::VISITORS ) ),
 					'group'    => rawurlencode( empty( $options['namespace'] ) ? Route_Names::NO_GROUP : (string) $options['namespace'] ),
@@ -419,7 +419,9 @@ final class Denied_Tab {
 				),
 				Admin::url( 'rules' )
 			) . '#' . Rules_Tab::TARGET;
-			$actions[] = '<a href="' . esc_url( $url ) . '">' . esc_html__( 'View in Rules', 'disable-json-api' ) . '</a>';
+			// Signed in with no role: the logged-out rules decide, so say that's where the link goes.
+			$label     = self::is_signed_in( $entry ) && empty( $entry['roles'] ) ? __( 'View logged-out rules', 'disable-json-api' ) : __( 'View in Rules', 'disable-json-api' );
+			$actions[] = '<a href="' . esc_url( $url ) . '">' . esc_html( $label ) . '</a>';
 		}
 		echo '<div class="row-actions visible">' . implode( ' | ', $actions ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- each action is escaped above.
 	}
@@ -434,7 +436,7 @@ final class Denied_Tab {
 	private static function who( array $entry, array $names ) {
 		$roles = is_array( $entry['roles'] ?? null ) ? $entry['roles'] : array();
 		if ( ! $roles ) {
-			return __( 'Signed in, no role', 'disable-json-api' );
+			return __( 'Signed in, no role (gets the logged-out rules)', 'disable-json-api' );
 		}
 		$out = array();
 		foreach ( $roles as $role ) {

@@ -267,6 +267,7 @@ class Test_Denied_Tab extends WP_UnitTestCase {
 				'c' => self::entry( '/wp/v2/comments', 9 ) + array(),
 				'd' => self::entry( '/wp/v2/users/me', 2, 1000, array( 'subscriber' => null ), array( 'subscriber' ) ),
 				'e' => self::entry( '/wp/v2/media', 99 ),
+				'f' => self::entry( '/wp/v2/tags', 1, 1000, array( '~logged-out' => null ), array() ),
 			)
 		);
 		update_option( Denied_Log::IGNORED, array( 'e' => true ) );
@@ -277,6 +278,8 @@ class Test_Denied_Tab extends WP_UnitTestCase {
 		$this->assertLessThan( strpos( $html, '/wp/v2/posts' ), strpos( $html, '/wp/v2/comments' ) );
 		$this->assertStringNotContainsString( '/wp/v2/media', $html );
 		$this->assertStringContainsString( 'Subscriber', $html );
+		$this->assertLessThan( strpos( $html, 'Logged-out visitors' ), strpos( $html, 'Signed in, no role (gets the logged-out rules)' ), 'Signed in with no role is listed with signed-in users.' );
+		$this->assertSame( 1, substr_count( $html, '>View logged-out rules</a>' ), 'Only the no-role entry links to "logged-out rules".' );
 	}
 
 	/**
