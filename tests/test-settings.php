@@ -342,4 +342,78 @@ class Test_Settings extends WP_UnitTestCase {
 		$this->assertFalse( get_option( Settings::OPTION_UNUSABLE ) );
 		$this->assertSame( 'a:2:{i:0;}', $this->raw( Settings::OPTION ) );
 	}
+
+	/**
+	 * A save keeps what it replaced as the newest revision, with when and who, and the revisions aren't
+	 * autoloaded (6.6).
+	 */
+	public function test_save_keeps_previous_as_revision() {
+		$user = self::factory()->user->create();
+		wp_set_current_user( $user );
+		$before = Settings::load();
+		$after  = Settings::strict_defaults();
+
+		$this->assertTrue( Settings::save( $after ) );
+
+		$this->assertSame( $after, get_option( Settings::OPTION ) );
+		$revisions = get_option( Settings::OPTION_REVISIONS );
+		$this->assertCount( 1, $revisions );
+		$this->assertSame( $before, $revisions[0]['settings'] );
+		$this->assertSame( $user, $revisions[0]['user'] );
+		$this->assertEqualsWithDelta( time(), $revisions[0]['at'], 5 );
+		$this->assertArrayNotHasKey( Settings::OPTION_REVISIONS, wp_load_alloptions() );
+	}
+
+	/**
+	 * A save that changes nothing writes nothing, not even a revision (6.6).
+	 */
+	public function test_unchanged_save_writes_nothing() {
+		$this->assertFalse( Settings::save( Settings::load() ) );
+		$this->assertFalse( get_option( Settings::OPTION_REVISIONS ) );
+	}
+
+	/**
+	 * Only the newest revisions are kept, as many as the preference says.
+	 */
+	public function test_save_trims_to_revisions_kept() {
+		update_option( 'disable_rest_api_preferences', array( 'revisions' => 2 ) );
+		Settings::save( Settings::strict_defaults() );
+		Settings::save( Settings::defaults() );
+		Settings::save( Settings::strict_defaults() );
+
+		$revisions = get_option( Settings::OPTION_REVISIONS );
+		$this->assertCount( 2, $revisions );
+		$this->assertSame( Settings::defaults(), $revisions[0]['settings'] );
+		$this->assertSame( Settings::strict_defaults(), $revisions[1]['settings'] );
+	}
+
+	/**
+	 * A valid preference wins; anything else falls back to WP_POST_REVISIONS, which is unlimited in the
+	 * test suite, so 50 (6.6).
+	 *
+	 * @dataProvider revisions_preferences
+	 *
+	 * @param mixed $preference Stored preference.
+	 * @param int   $kept       Expected count.
+	 */
+	public function test_revisions_to_keep( $preference, $kept ) {
+		update_option( 'disable_rest_api_preferences', array( 'revisions' => $preference ) );
+		$this->assertSame( $kept, Settings::revisions_to_keep() );
+	}
+
+	/**
+	 * Preferences and the count they give.
+	 *
+	 * @return array
+	 */
+	public function revisions_preferences() {
+		return array(
+			'one'          => array( 1, 1 ),
+			'fifty'        => array( 50, 50 ),
+			'unset'        => array( null, 50 ),
+			'zero'         => array( 0, 50 ),
+			'over the cap' => array( 51, 50 ),
+			'string'       => array( '5', 50 ),
+		);
+	}
 }

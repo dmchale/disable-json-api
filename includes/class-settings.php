@@ -40,6 +40,68 @@ final class Settings {
 	const OPTION_PRE_16 = 'DRA_route_whitelist';
 
 	/**
+	 * Settings revisions, newest first, never autoloaded (6.6).
+	 */
+	const OPTION_REVISIONS = 'disable_rest_api_rules_revisions';
+
+	/**
+	 * Most revisions ever kept (6.6).
+	 */
+	const MAX_REVISIONS = 50;
+
+	/**
+	 * Stores new settings, first keeping the settings they replace as a revision (6.6). A save that
+	 * changes nothing writes nothing, not even a revision.
+	 *
+	 * Each revision is array( 'at' => time of this save, 'user' => who made it, 'settings' => what it
+	 * replaced ); the settings carry their own `schema`.
+	 *
+	 * @param array $settings The new settings.
+	 * @return bool False when nothing changed.
+	 */
+	public static function save( array $settings ) {
+		$previous = self::load();
+		if ( $previous === $settings ) {
+			return false;
+		}
+
+		$revisions = get_option( self::OPTION_REVISIONS, array() );
+		$revisions = is_array( $revisions ) ? $revisions : array();
+		array_unshift(
+			$revisions,
+			array(
+				'at'       => time(),
+				'user'     => get_current_user_id(),
+				'settings' => $previous,
+			)
+		);
+		update_option( self::OPTION_REVISIONS, array_slice( $revisions, 0, self::revisions_to_keep() ), false );
+		update_option( self::OPTION, $settings, true );
+
+		return true;
+	}
+
+	/**
+	 * How many revisions to keep: the admin's preference when it's a whole number from 1 to 50, otherwise
+	 * WordPress's WP_POST_REVISIONS, with unlimited meaning 50 and "off" still keeping 1 (6.6).
+	 *
+	 * @return int
+	 */
+	public static function revisions_to_keep() {
+		$preference = Preferences::get( 'revisions' );
+		if ( is_int( $preference ) && $preference >= 1 && $preference <= self::MAX_REVISIONS ) {
+			return $preference;
+		}
+
+		$wp = defined( 'WP_POST_REVISIONS' ) ? WP_POST_REVISIONS : true;
+		if ( true === $wp || ( is_int( $wp ) && $wp < 0 ) ) {
+			return self::MAX_REVISIONS;
+		}
+
+		return max( 1, min( self::MAX_REVISIONS, (int) $wp ) );
+	}
+
+	/**
 	 * The settings to enforce.
 	 *
 	 * Shortcut: there are no revisions yet, so unusable settings skip fallback steps 1 (restore the

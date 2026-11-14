@@ -62,7 +62,8 @@ final class Rules_Tab {
 	 */
 	public static function notices() {
 		return array(
-			'rules-saved' => array( __( 'Changes saved.', 'disable-json-api' ), 'success' ),
+			'rules-saved'   => array( __( 'Changes saved.', 'disable-json-api' ), 'success' ),
+			'nothing-saved' => array( __( 'Nothing to save: no rules were changed.', 'disable-json-api' ), 'info' ),
 		);
 	}
 
@@ -161,9 +162,7 @@ final class Rules_Tab {
 		} else {
 			$settings['roles'][ $role ] = $rules;
 		}
-		// shortcut: no History entry yet; record one here when revisions land (6.6).
-		update_option( Settings::OPTION, $settings, true );
-		Admin::redirect( 'rules-saved', 'rules', $args );
+		Admin::redirect( Settings::save( $settings ) ? 'rules-saved' : 'nothing-saved', 'rules', $args );
 	}
 
 	/**

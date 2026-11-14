@@ -63,9 +63,7 @@ final class Overview_Tab {
 		$settings               = Settings::load();
 		$settings['logged_out'] = $presets[ $preset ];
 		// The form is only offered when this loses nothing (a preset or "Everything"); custom rules go to the Rules tab.
-		// shortcut: no History entry yet; record one here when revisions land (6.6).
-		update_option( Settings::OPTION, $settings, true );
-		Admin::redirect( 'visitors-saved' );
+		Admin::redirect( Settings::save( $settings ) ? 'visitors-saved' : 'nothing-saved' );
 	}
 
 	/**
@@ -77,8 +75,7 @@ final class Overview_Tab {
 			wp_die( esc_html__( 'Sorry, you are not allowed to change these settings.', 'disable-json-api' ), 403 );
 		}
 
-		self::keep_full_access();
-		Admin::redirect( 'full-access-kept' );
+		Admin::redirect( self::keep_full_access() ? 'full-access-kept' : 'nothing-saved' );
 	}
 
 	/**
@@ -89,6 +86,7 @@ final class Overview_Tab {
 	public static function notices() {
 		return array(
 			'full-access-kept' => array( __( 'Saved. Those roles keep full access.', 'disable-json-api' ), 'success' ),
+			'nothing-saved'    => array( __( 'Nothing to save: that was already the setting.', 'disable-json-api' ), 'info' ),
 			'visitors-saved'   => array( __( 'Saved the setting for logged-out visitors.', 'disable-json-api' ), 'success' ),
 		);
 	}
@@ -96,12 +94,14 @@ final class Overview_Tab {
 	/**
 	 * Stores every unconfigured role as "allow everything", so it counts as configured (rules model 7.2,
 	 * Overview: "Keep full access"). Access doesn't change: unconfigured roles already have full access.
+	 *
+	 * @return bool False when nothing was saved.
 	 */
 	public static function keep_full_access() {
 		$settings = Settings::load();
 		// A malformed roles list denies every role; don't paper over it with full access.
 		if ( ! is_array( $settings['roles'] ?? null ) ) {
-			return;
+			return false;
 		}
 		foreach ( array_keys( array_diff_key( wp_roles()->get_names(), $settings['roles'], array_flip( Admin::locked_roles() ) ) ) as $slug ) {
 			$settings['roles'][ $slug ] = array(
@@ -109,8 +109,7 @@ final class Overview_Tab {
 				'all'     => true,
 			);
 		}
-		// shortcut: no History entry yet; record one here when revisions land (6.6).
-		update_option( Settings::OPTION, $settings, true );
+		return Settings::save( $settings );
 	}
 
 	/**
