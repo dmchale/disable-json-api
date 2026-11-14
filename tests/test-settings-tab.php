@@ -7,6 +7,7 @@
 
 use BinaryTemplar\DisableRestApi\Denied_Log;
 use BinaryTemplar\DisableRestApi\Notices;
+use BinaryTemplar\DisableRestApi\Overview_Tab;
 use BinaryTemplar\DisableRestApi\Preferences;
 use BinaryTemplar\DisableRestApi\Settings;
 use BinaryTemplar\DisableRestApi\Settings_Tab;
@@ -528,5 +529,65 @@ class Test_Settings_Tab extends WP_UnitTestCase {
 		Settings::save( Settings::defaults(), 'rules' );
 		$this->assertStringContainsString( 'dra_notice=restore-unavailable', $this->restore( 2 ) );
 		$this->assertFalse( Settings::is_lockdown( Settings::load() ) );
+	}
+
+	/**
+	 * Custom rules on a site upgraded from 1.x, with a role configured.
+	 *
+	 * @return array
+	 */
+	private function custom_migrated() {
+		$settings                    = Settings::strict_defaults();
+		$settings['migration']       = array(
+			'at'   => 1100000000,
+			'hash' => 'abc',
+		);
+		$settings['roles']['editor'] = array( 'default' => false );
+		return $settings;
+	}
+
+	/**
+	 * Start over offers Reset with a hidden panel listing what changes; without JavaScript, reset=1
+	 * opens it. Nothing is offered when the rules already are the defaults.
+	 */
+	public function test_start_over_panel() {
+		$this->fresh_history( $this->custom_migrated() );
+		$html = $this->render();
+		$this->assertStringContainsString( 'id="dra-quick-reset" hidden>', $html );
+		$this->assertStringContainsString( 'Editor: no longer configured (full access)', $html );
+		$this->assertStringContainsString( 'denied log don&#039;t change', $html );
+		$this->assertStringContainsString( 'value="' . Settings_Tab::RESET . '"', $html );
+
+		$this->assertStringContainsString( 'id="dra-quick-reset">', $this->render( array( 'reset' => '1' ) ) );
+
+		$this->fresh_history();
+		$html = $this->render();
+		$this->assertStringContainsString( 'Your rules already are the defaults.', $html );
+		$this->assertStringNotContainsString( 'dra-quick-reset', $html );
+	}
+
+	/**
+	 * Reset needs a nonce and an admin, then stores the defaults as a new version "(from Start over)",
+	 * keeping the migration record and install date; doing it again writes nothing.
+	 */
+	public function test_reset() {
+		$this->assert_refused( 'handle_reset', Settings_Tab::RESET );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$this->fresh_history( $this->custom_migrated() );
+		$location = $this->call( 'handle_reset', wp_create_nonce( Settings_Tab::RESET ) );
+		$this->assertStringContainsString( 'dra_notice=reset-done', $location );
+		$this->assertStringNotContainsString( 'tab=', $location, 'Goes to Overview, which sums up the rules now.' );
+		$this->assertArrayHasKey( 'reset-done', Overview_Tab::notices() );
+
+		$stored = get_option( Settings::OPTION );
+		$this->assertSame( $this->custom_migrated()['migration'], $stored['migration'], 'Keeps the migration record (7.8).' );
+		unset( $stored['migration'] );
+		$this->assertSame( Settings::defaults(), $stored );
+		$this->assertSame( $this->custom_migrated(), Settings::version( 1 ), 'The replaced settings are in History.' );
+		$this->assertStringEndsWith( '(from Start over)', end( Settings_Tab::history_rows()[0]['changes'] ) );
+
+		$this->assertStringContainsString( 'dra_notice=no-changes', $this->call( 'handle_reset', wp_create_nonce( Settings_Tab::RESET ) ) );
+		$this->assertCount( 1, Settings::revisions() );
 	}
 }

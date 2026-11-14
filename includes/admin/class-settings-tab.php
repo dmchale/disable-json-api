@@ -43,6 +43,11 @@ final class Settings_Tab {
 	const RESTORE = 'disable_rest_api_restore';
 
 	/**
+	 * The admin-post action, and its nonce action, of Start over's "Reset to defaults".
+	 */
+	const RESET = 'disable_rest_api_reset';
+
+	/**
 	 * Adds the tab's form handlers.
 	 */
 	public static function register() {
@@ -50,6 +55,31 @@ final class Settings_Tab {
 		add_action( 'admin_post_' . self::DELETE_UNUSABLE, array( self::class, 'handle_delete_unusable' ) );
 		add_action( 'admin_post_' . self::PREFERENCES, array( self::class, 'handle_preferences' ) );
 		add_action( 'admin_post_' . self::RESTORE, array( self::class, 'handle_restore' ) );
+		add_action( 'admin_post_' . self::RESET, array( self::class, 'handle_reset' ) );
+	}
+
+	/**
+	 * The settings "Reset to defaults" stores: the fresh-install rules, keeping how the site started
+	 * (the migration record, which 7.8's re-import check needs, and the install date). Rules only;
+	 * preferences, telemetry and the denied log are separate options and don't change.
+	 *
+	 * @return array
+	 */
+	public static function reset_settings() {
+		return Settings::defaults() + array_intersect_key( Settings::load(), array_flip( array( 'migration', 'installed' ) ) );
+	}
+
+	/**
+	 * Handles "Reset to defaults": a save like any other, so the settings it replaces stay in History.
+	 * Then goes to Overview, which sums up who can reach what now.
+	 */
+	public static function handle_reset() {
+		check_admin_referer( self::RESET );
+		self::check_capability();
+		if ( Settings::save( self::reset_settings(), 'reset' ) ) {
+			Admin::redirect( 'reset-done' );
+		}
+		Admin::redirect( 'no-changes', 'settings' );
 	}
 
 	/**
@@ -171,6 +201,7 @@ final class Settings_Tab {
 		}
 		self::render_preferences();
 		self::render_history();
+		self::render_start_over();
 		?>
 		<p><?php esc_html_e( 'The rest of this tab is not built yet.', 'disable-json-api' ); ?></p>
 		<?php
@@ -408,6 +439,7 @@ final class Settings_Tab {
 			'overview'       => __( '(from Overview)', 'disable-json-api' ),
 			'denied'         => __( '(from Denied)', 'disable-json-api' ),
 			'lockdown-reset' => __( '(from the lockdown notice)', 'disable-json-api' ),
+			'reset'          => __( '(from Start over)', 'disable-json-api' ),
 		);
 		return $labels[ $source ] ?? '';
 	}
@@ -562,6 +594,60 @@ final class Settings_Tab {
 				return add_query_arg( 'history_page', $page, Admin::url( 'settings' ) ) . '#dra-history';
 			}
 		);
+	}
+
+	/**
+	 * Prints Start over: "Reset to defaults…" opens a confirm panel under it, Quick Edit style, listing
+	 * what would change. Nothing to offer when the rules already are the defaults.
+	 */
+	private static function render_start_over() {
+		$current = Settings::load();
+		$reset   = self::reset_settings();
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only opens the panel without JavaScript; resetting is a nonce'd POST.
+		$open = isset( $_GET['reset'] ) && $current !== $reset;
+		$url  = Admin::url( 'settings' );
+		?>
+		<h2 id="dra-start-over"><?php esc_html_e( 'Start over', 'disable-json-api' ); ?></h2>
+		<div class="dra-box">
+			<div class="dra-row">
+				<span class="dra-who"><?php esc_html_e( 'Reset to defaults', 'disable-json-api' ); ?></span>
+				<div>
+					<p class="dra-desc"><?php esc_html_e( 'Puts every rule back the way a fresh install starts: logged-out visitors can reach everything except user accounts, and no role is configured. Your current settings are kept in History, so this can be undone.', 'disable-json-api' ); ?></p>
+					<?php if ( $current === $reset ) : ?>
+						<p><?php esc_html_e( 'Your rules already are the defaults.', 'disable-json-api' ); ?></p>
+					<?php else : ?>
+						<p>
+							<a class="button dra-button-delete" href="<?php echo esc_url( $open ? $url . '#dra-start-over' : add_query_arg( 'reset', '1', $url ) . '#dra-quick-reset' ); ?>" data-dra-quick="dra-quick-reset" aria-expanded="<?php echo $open ? 'true' : 'false'; ?>" aria-controls="dra-quick-reset">
+								<span class="dra-quick-label" data-dra-open="<?php esc_attr_e( 'Reset to defaults…', 'disable-json-api' ); ?>" data-dra-close="<?php esc_attr_e( 'Close', 'disable-json-api' ); ?>"><?php echo $open ? esc_html__( 'Close', 'disable-json-api' ) : esc_html__( 'Reset to defaults…', 'disable-json-api' ); ?></span>
+							</a>
+						</p>
+						<div class="dra-quick" id="dra-quick-reset"<?php echo $open ? '' : ' hidden'; ?>>
+							<section class="dra-restore" aria-labelledby="dra-reset-h">
+								<h3 id="dra-reset-h" tabindex="-1"><?php esc_html_e( 'Reset all rules to the defaults?', 'disable-json-api' ); ?></h3>
+								<p><?php esc_html_e( 'Compared with your current settings, this will change:', 'disable-json-api' ); ?></p>
+								<ul class="ul-disc">
+									<?php foreach ( self::changes( $current, $reset ) as $line ) : ?>
+										<li><?php echo esc_html( $line ); ?></li>
+									<?php endforeach; ?>
+								</ul>
+								<p><?php esc_html_e( 'Your preferences, usage-data setting and denied log don\'t change.', 'disable-json-api' ); ?></p>
+								<div class="dra-quick-foot">
+									<p class="dra-desc"><?php esc_html_e( 'Your current settings are kept in History first, so you can undo this.', 'disable-json-api' ); ?></p>
+									<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="dra-buttons">
+										<input type="hidden" name="action" value="<?php echo esc_attr( self::RESET ); ?>">
+										<?php // The nonce by hand: wp_nonce_field()'s id is already used by the Preferences form. ?>
+										<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( self::RESET ) ); ?>">
+										<a class="button" href="<?php echo esc_url( $url . '#dra-start-over' ); ?>" data-dra-quick-close><?php esc_html_e( 'Cancel', 'disable-json-api' ); ?></a>
+										<button type="submit" class="button button-primary dra-button-danger"><?php esc_html_e( 'Reset to defaults', 'disable-json-api' ); ?></button>
+									</form>
+								</div>
+							</section>
+						</div>
+					<?php endif; ?>
+				</div>
+			</div>
+		</div>
+		<?php
 	}
 
 	/**

@@ -956,3 +956,21 @@
 .dra-quick-foot .dra-buttons {
 	margin-left: auto;
 }
+
+/* Start over: the Reset panel opens under its button, a white card like History's Restore panel. */
+#dra-quick-reset {
+	margin: 0 0 4px;
+}
+
+.dra-wrap .button.dra-button-danger {
+	background: #b32d2e;
+	border-color: #b32d2e;
+	color: #fff;
+}
+
+.dra-wrap .button.dra-button-danger:hover,
+.dra-wrap .button.dra-button-danger:focus {
+	background: #8a2424;
+	border-color: #8a2424;
+	color: #fff;
+}

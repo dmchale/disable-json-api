@@ -26,12 +26,15 @@
 		}
 	} );
 
-	// History, Quick Edit style: Restore opens its panel in place and becomes Close; Cancel
-	// closes it too. Without JS both are links that reload the page in the same state.
+	// Quick Edit style panels (History's Restore, Start over's Reset): the link opens its panel in place
+	// and becomes Close; Cancel closes it too. Without JS both are links that reload in the same state.
 	function setQuick( link, open ) {
 		var label = link.querySelector( '.dra-quick-label' );
+		var row = link.closest( 'tr' );
 		document.getElementById( link.getAttribute( 'data-dra-quick' ) ).hidden = ! open;
-		link.closest( 'tr' ).classList.toggle( 'is-open', open );
+		if ( row ) {
+			row.classList.toggle( 'is-open', open );
+		}
 		link.setAttribute( 'aria-expanded', open ? 'true' : 'false' );
 		label.textContent = label.getAttribute( open ? 'data-dra-close' : 'data-dra-open' );
 	}
@@ -52,7 +55,7 @@
 			}
 		} else if ( close ) {
 			event.preventDefault();
-			link = document.querySelector( 'a[data-dra-quick="' + close.closest( 'tr' ).id + '"]' );
+			link = document.querySelector( 'a[data-dra-quick="' + close.closest( '.dra-quick' ).id + '"]' );
 			setQuick( link, false );
 			link.focus();
 		}
