@@ -418,6 +418,11 @@
 	color: #b32d2e;
 }
 
+/* A group or family where some endpoints are allowed and some blocked. */
+.dra-eff.is-mixed {
+	color: #996800;
+}
+
 .dra-eff span {
 	font-weight: 400;
 	color: #646970;

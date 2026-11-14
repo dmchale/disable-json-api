@@ -129,24 +129,43 @@
 				paint( set, own || base[ 0 ], own ? rule : base[ 1 ], sets );
 				families[ set.id ] = own ? [ own, i18n.sprintf( from, set.getAttribute( 'data-dra-name' ) ) ] : base;
 			} );
+			// What each endpoint gets, for the whole group and by family id, for the summaries below.
+			var all = [];
+			var byFamily = {};
 			section.querySelectorAll( 'fieldset[data-dra-level="route"]' ).forEach( function ( set ) {
 				var own = picked( set );
-				var inherited = families[ set.getAttribute( 'data-dra-in' ) ] || base;
+				var family = set.getAttribute( 'data-dra-in' );
+				var inherited = families[ family ] || base;
 				paint( set, own || inherited[ 0 ], own ? rule : inherited[ 1 ], sets );
+				all.push( own || inherited[ 0 ] );
+				if ( family ) {
+					( byFamily[ family ] = byFamily[ family ] || [] ).push( own || inherited[ 0 ] );
+				}
 			} );
 
-			// Where the pending changes are: on the group in the list, and on each family's header.
+			// The group in the list and each family's header: their summary, and where the pending changes are.
 			var link = panes.querySelector( '.dra-groups a[data-dra-show="' + section.id + '"]' );
-			var eff = link.querySelector( '.dra-eff' );
-			var allowed = 'allow' === ( group && picked( group ) || panes.getAttribute( 'data-dra-default' ) );
-			eff.className = 'dra-eff ' + ( allowed ? 'is-allow' : 'is-block' );
-			eff.textContent = allowed ? i18n.__( 'Allowed', 'disable-json-api' ) : i18n.__( 'Blocked', 'disable-json-api' );
+			summarize( link.querySelector( '.dra-eff' ), all );
 			count( link.querySelector( '.dra-gmeta' ), null, pendingIn( section, sets ) );
 			section.querySelectorAll( '.dra-fam' ).forEach( function ( family ) {
 				var summary = family.querySelector( 'summary' );
+				var famrule = family.querySelector( 'fieldset[data-dra-level="family"]' );
+				summarize( summary.querySelector( '.dra-eff' ), byFamily[ famrule.id ] || [] );
 				count( summary, summary.querySelector( '.dra-eff' ), pendingIn( family, sets ) );
 			} );
 		} );
+	}
+
+	// Writes a group's or family's summary (the markup Rules_Tab::summary() prints): Allowed, Blocked or Partly allowed.
+	function summarize( eff, values ) {
+		var allow = values.indexOf( 'allow' ) !== -1;
+		var block = values.indexOf( 'block' ) !== -1;
+		eff.className = 'dra-eff ' + ( allow && block ? 'is-mixed' : ( allow ? 'is-allow' : 'is-block' ) );
+		if ( allow && block ) {
+			eff.textContent = i18n.__( 'Partly allowed', 'disable-json-api' );
+		} else {
+			eff.textContent = allow ? i18n.__( 'Allowed', 'disable-json-api' ) : i18n.__( 'Blocked', 'disable-json-api' );
+		}
 	}
 
 	// How many of the changed radio groups sit inside an element.

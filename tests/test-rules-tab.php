@@ -405,6 +405,27 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Groups and families summarize what their endpoints get; a rule that changes nothing isn't an exception.
+	 */
+	public function test_summaries_and_exceptions() {
+		$settings = Settings::defaults();
+		$settings['logged_out']['routes']['/wp/v2/posts'] = true;
+		update_option( Settings::OPTION, $settings );
+		$_GET['role'] = Rules_Tab::VISITORS;
+
+		$html = $this->render();
+		$this->assertMatchesRegularExpression( '/<span class="dra-gname">WordPress core <span class="dra-eff is-mixed">Partly allowed<\/span>/', $html, 'Users blocked, the rest allowed.' );
+		$this->assertMatchesRegularExpression( '/<span class="dra-gname">oEmbed <span class="dra-eff is-allow">Allowed<\/span>/', $html );
+		$this->assertMatchesRegularExpression( '/<span class="dra-famname">Users<\/span>\s*<span class="dra-desc">[^<]*<\/span>\s*<span class="dra-eff is-block">Blocked<\/span>/', $html );
+		$this->assertStringContainsString( ' · 1 exception<', $html, 'Allowing posts where everything is allowed changes nothing.' );
+
+		$settings['logged_out']['routes']['/oembed/1.0/embed'] = false;
+		update_option( Settings::OPTION, $settings );
+		$html = $this->render();
+		$this->assertMatchesRegularExpression( '/<span class="dra-gname">oEmbed <span class="dra-eff is-mixed">Partly allowed<\/span>/', $html );
+	}
+
+	/**
 	 * Placeholders are the top-level groups, nested and escaped parentheses included.
 	 */
 	public function test_route_parts() {

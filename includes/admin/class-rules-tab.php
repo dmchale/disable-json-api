@@ -448,12 +448,19 @@ final class Rules_Tab {
 						<?php
 						$slug  = (string) $slug;
 						$state = self::group_state( $rules, $slug );
+						$ns    = Route_Names::NO_GROUP === $slug ? '' : $slug;
+						// Exceptions are only rules that change something: one agreeing with what it'd get anyway isn't.
 						$count = 0;
 						foreach ( $members as $route ) {
-							$count += isset( $rules['routes'][ $route ] ) ? 1 : 0;
+							$value = $rules['routes'][ $route ] ?? null;
+							if ( is_bool( $value ) ) {
+								$without = $rules;
+								unset( $without['routes'][ $route ] );
+								$count += Rule_Evaluator::is_allowed( $without, $route, $ns ) !== $value ? 1 : 0;
+							}
 						}
-						foreach ( array_keys( is_array( $rules['prefixes'] ?? null ) ? $rules['prefixes'] : array() ) as $prefix ) {
-							$count += 0 === strpos( (string) $prefix, '/' . $slug . '/' ) ? 1 : 0;
+						foreach ( is_array( $rules['prefixes'] ?? null ) ? $rules['prefixes'] : array() as $prefix => $value ) {
+							$count += 0 === strpos( (string) $prefix, '/' . $slug . '/' ) && is_bool( $value ) && $value !== $state[0] ? 1 : 0;
 						}
 						$meta = array(
 							/* translators: %s: number of endpoints */
@@ -475,7 +482,7 @@ final class Rules_Tab {
 						);
 						?>
 						<li><a href="<?php echo esc_url( $url ); ?>" data-dra-show="dra-group-<?php echo esc_attr( self::field( $slug ) ); ?>" data-dra-slug="<?php echo esc_attr( $slug ); ?>"<?php echo $group === $slug ? ' aria-current="page"' : ''; ?>>
-							<span class="dra-gname"><?php echo esc_html( Route_Names::group_name( $slug ) ); ?> <?php echo self::status( $state[0], '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in status(). ?></span>
+							<span class="dra-gname"><?php echo esc_html( Route_Names::group_name( $slug ) ); ?> <?php echo self::summary( $rules, $members, $ns ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in summary(). ?></span>
 							<span class="dra-gmeta"><?php echo esc_html( implode( ' · ', $meta ) ); ?></span>
 						</a></li>
 					<?php endforeach; ?>
@@ -636,7 +643,7 @@ final class Rules_Tab {
 					echo esc_html( sprintf( _n( '%s endpoint', '%s endpoints', count( $members ), 'disable-json-api' ), number_format_i18n( count( $members ) ) ) );
 					?>
 				</span>
-				<?php echo self::status( $status[0], $status[1], $id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in status(). ?>
+				<?php echo self::summary( $rules, $members, Route_Names::NO_GROUP === $group ? '' : $group ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in summary(). ?>
 			</summary>
 			<div class="dra-ep dra-famrule">
 				<span>
@@ -793,6 +800,26 @@ final class Rules_Tab {
 			esc_html( $allowed ? __( 'Allowed', 'disable-json-api' ) : __( 'Blocked', 'disable-json-api' ) ),
 			'' === $why ? '' : ' <span>· ' . esc_html( $why ) . '</span>'
 		);
+	}
+
+	/**
+	 * What several endpoints get, for a group or family: Allowed, Blocked, or Partly allowed when
+	 * they differ. The same markup admin.js writes (summarize()).
+	 *
+	 * @param array  $rules  One role's rules.
+	 * @param array  $routes The endpoints.
+	 * @param string $ns     Their namespace, '' for none.
+	 * @return string Escaped HTML.
+	 */
+	private static function summary( array $rules, array $routes, $ns ) {
+		$allowed = array();
+		foreach ( $routes as $route ) {
+			$allowed[ (int) Rule_Evaluator::is_allowed( $rules, $route, $ns ) ] = true;
+		}
+		if ( 1 === count( $allowed ) ) {
+			return self::status( isset( $allowed[1] ), '' );
+		}
+		return '<span class="dra-eff is-mixed">' . esc_html__( 'Partly allowed', 'disable-json-api' ) . '</span>';
 	}
 
 	/**
