@@ -49,6 +49,20 @@ final class Denied_Tab {
 	private static $view = '';
 
 	/**
+	 * Each list's own sort, 'signed' and 'visitors' => array( orderby, order ).
+	 *
+	 * @var array
+	 */
+	private static $sorts = array();
+
+	/**
+	 * Current page of the logged-out list.
+	 *
+	 * @var int
+	 */
+	private static $paged = 1;
+
+	/**
 	 * Adds the tab's form handlers.
 	 */
 	public static function register() {
@@ -115,8 +129,11 @@ final class Denied_Tab {
 		Admin::notice( self::notices() );
 
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- only picks the sort and page shown.
-		$orderby    = isset( $_GET['orderby'] ) && is_string( $_GET['orderby'] ) && isset( self::SORTS[ $_GET['orderby'] ] ) ? sanitize_key( $_GET['orderby'] ) : array_key_first( self::SORTS );
-		$order      = isset( $_GET['order'] ) && in_array( $_GET['order'], array( 'asc', 'desc' ), true ) ? sanitize_key( $_GET['order'] ) : self::SORTS[ $orderby ];
+		foreach ( array( 'signed', 'visitors' ) as $table ) {
+			$orderby               = isset( $_GET[ $table . '_orderby' ] ) && is_string( $_GET[ $table . '_orderby' ] ) && isset( self::SORTS[ $_GET[ $table . '_orderby' ] ] ) ? sanitize_key( $_GET[ $table . '_orderby' ] ) : array_key_first( self::SORTS );
+			$order                 = isset( $_GET[ $table . '_order' ] ) && in_array( $_GET[ $table . '_order' ], array( 'asc', 'desc' ), true ) ? sanitize_key( $_GET[ $table . '_order' ] ) : self::SORTS[ $orderby ];
+			self::$sorts[ $table ] = array( $orderby, $order );
+		}
 		$paged      = isset( $_GET['paged'] ) ? absint( $_GET['paged'] ) : 1;
 		self::$view = isset( $_GET['view'] ) && 'ignored' === $_GET['view'] ? 'ignored' : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
@@ -124,20 +141,19 @@ final class Denied_Tab {
 		rest_get_server()->get_routes(); // Fills in the route options the rules check and "View in Rules" links read.
 		$stored = Denied_Log::entries();
 		// Entries the rules allow now are left out silently: whatever blocked them is fixed.
-		$all     = Denied_Log::still_blocked( Settings::load() );
-		$ignored = array_filter(
+		$all         = Denied_Log::still_blocked( Settings::load() );
+		$ignored     = array_filter(
 			$all,
 			function ( $entry ) {
 				return ! empty( $entry['ignored'] );
 			}
 		);
-		$entries = 'ignored' === self::$view ? $ignored : array_diff_key( $all, $ignored );
-		$signed  = self::sorted( array_filter( $entries, array( self::class, 'is_signed_in' ) ), $orderby, $order );
-		$visits  = self::sorted( array_diff_key( $entries, $signed ), $orderby, $order );
-		$pages   = max( 1, (int) ceil( count( $visits ) / self::PER_PAGE ) );
-		$paged   = min( $pages, max( 1, $paged ) );
-		$sort    = array( $orderby, $order );
-		$level   = Denied_Log::level();
+		$entries     = 'ignored' === self::$view ? $ignored : array_diff_key( $all, $ignored );
+		$signed      = self::sorted( array_filter( $entries, array( self::class, 'is_signed_in' ) ), ...self::$sorts['signed'] );
+		$visits      = self::sorted( array_diff_key( $entries, $signed ), ...self::$sorts['visitors'] );
+		$pages       = max( 1, (int) ceil( count( $visits ) / self::PER_PAGE ) );
+		self::$paged = min( $pages, max( 1, $paged ) );
+		$level       = Denied_Log::level();
 		?>
 		<div class="dra-box dra-intro">
 			<div>
@@ -205,13 +221,28 @@ final class Denied_Tab {
 		<?php endif; ?>
 		<h2><?php esc_html_e( 'Signed-in users', 'disable-json-api' ); ?></h2>
 		<p class="dra-desc"><?php esc_html_e( 'A blocked signed-in user may mean a feature on your site isn\'t working for them. All of them are listed here.', 'disable-json-api' ); ?></p>
-		<?php self::render_table( $signed, true, $sort, '' === self::$view ? __( 'No signed-in users have been blocked.', 'disable-json-api' ) : __( 'No ignored entries for signed-in users.', 'disable-json-api' ) ); ?>
+		<?php self::render_table( $signed, 'signed', '' === self::$view ? __( 'No signed-in users have been blocked.', 'disable-json-api' ) : __( 'No ignored entries for signed-in users.', 'disable-json-api' ) ); ?>
 
 		<h2><?php esc_html_e( 'Logged-out visitors', 'disable-json-api' ); ?></h2>
 		<p class="dra-desc"><?php esc_html_e( 'Often bots probing your site. Allow only what your site needs.', 'disable-json-api' ); ?></p>
 		<?php
-		self::render_table( array_slice( $visits, ( $paged - 1 ) * self::PER_PAGE, self::PER_PAGE ), false, $sort, '' === self::$view ? __( 'No logged-out visitors have been blocked.', 'disable-json-api' ) : __( 'No ignored entries for logged-out visitors.', 'disable-json-api' ) );
-		self::render_pager( count( $visits ), $paged, $pages, $sort );
+		self::render_table( array_slice( $visits, ( self::$paged - 1 ) * self::PER_PAGE, self::PER_PAGE ), 'visitors', '' === self::$view ? __( 'No logged-out visitors have been blocked.', 'disable-json-api' ) : __( 'No ignored entries for logged-out visitors.', 'disable-json-api' ) );
+		self::render_pager( count( $visits ), self::$paged, $pages );
+	}
+
+	/**
+	 * Query args for both lists' sorts, so a link that changes one keeps the other.
+	 *
+	 * @param array $sorts 'signed' and 'visitors' => array( orderby, order ).
+	 * @return array
+	 */
+	private static function sort_args( array $sorts ) {
+		$args = array();
+		foreach ( $sorts as $table => $sort ) {
+			$args[ $table . '_orderby' ] = $sort[0];
+			$args[ $table . '_order' ]   = $sort[1];
+		}
+		return $args;
 	}
 
 	/**
@@ -257,24 +288,24 @@ final class Denied_Tab {
 	 * Prints one list of entries.
 	 *
 	 * @param array  $entries Entries to show.
-	 * @param bool   $who     Whether to show the Who column (signed-in users only).
-	 * @param array  $sort    array( orderby, order ).
+	 * @param string $table   'signed' (with a Who column) or 'visitors'.
 	 * @param string $none    Text when there are none.
 	 */
-	private static function render_table( array $entries, $who, array $sort, $none ) {
+	private static function render_table( array $entries, $table, $none ) {
 		$names = array_map( 'translate_user_role', wp_roles()->get_names() );
+		$who   = 'signed' === $table;
 		?>
 		<div class="dra-scroll">
 		<table class="wp-list-table widefat striped dra-denied">
 			<thead>
 				<tr>
-					<?php self::render_heading( 'endpoint', __( 'Endpoint', 'disable-json-api' ), $sort ); ?>
+					<?php self::render_heading( 'endpoint', __( 'Endpoint', 'disable-json-api' ), $table ); ?>
 					<?php if ( $who ) : ?>
 						<th scope="col"><?php esc_html_e( 'Who', 'disable-json-api' ); ?></th>
 					<?php endif; ?>
 					<th scope="col"><?php esc_html_e( 'Blocked by', 'disable-json-api' ); ?></th>
-					<?php self::render_heading( 'times', __( 'Times', 'disable-json-api' ), $sort ); ?>
-					<?php self::render_heading( 'last', __( 'Last seen', 'disable-json-api' ), $sort ); ?>
+					<?php self::render_heading( 'times', __( 'Times', 'disable-json-api' ), $table ); ?>
+					<?php self::render_heading( 'last', __( 'Last seen', 'disable-json-api' ), $table ); ?>
 				</tr>
 			</thead>
 			<tbody>
@@ -304,17 +335,18 @@ final class Denied_Tab {
 	 *
 	 * @param string $column A key of SORTS.
 	 * @param string $label  Heading text.
-	 * @param array  $sort   array( orderby, order ).
+	 * @param string $table  Which list: 'signed' or 'visitors'.
 	 */
-	private static function render_heading( $column, $label, array $sort ) {
+	private static function render_heading( $column, $label, $table ) {
+		$sort    = self::$sorts[ $table ];
 		$current = $sort[0] === $column;
 		$next    = $current ? ( 'asc' === $sort[1] ? 'desc' : 'asc' ) : self::SORTS[ $column ];
-		$url     = self::url(
-			array(
-				'orderby' => $column,
-				'order'   => $next,
-			)
-		);
+		$args    = self::sort_args( array_replace( self::$sorts, array( $table => array( $column, $next ) ) ) );
+		// Re-sorting the signed-in list keeps the logged-out list's page; re-sorting that list starts it over.
+		if ( 'signed' === $table && self::$paged > 1 ) {
+			$args['paged'] = self::$paged;
+		}
+		$url = self::url( $args );
 		// Core's classes: "sorted <order>" for the current column, otherwise "sortable" plus the order a click won't give.
 		$class = $current ? 'sorted ' . $sort[1] : 'sortable ' . ( 'asc' === $next ? 'desc' : 'asc' );
 		?>
@@ -447,23 +479,16 @@ final class Denied_Tab {
 	/**
 	 * Prints the logged-out list's pager, in core's list-table markup.
 	 *
-	 * @param int   $total Entries in the list.
-	 * @param int   $paged Current page.
-	 * @param int   $pages Pages.
-	 * @param array $sort  array( orderby, order ), kept when paging.
+	 * @param int $total Entries in the list.
+	 * @param int $paged Current page.
+	 * @param int $pages Pages.
 	 */
-	private static function render_pager( $total, $paged, $pages, array $sort ) {
+	private static function render_pager( $total, $paged, $pages ) {
 		if ( $pages < 2 ) {
 			return;
 		}
-		$url = function ( $page ) use ( $sort ) {
-			return self::url(
-				array(
-					'orderby' => $sort[0],
-					'order'   => $sort[1],
-					'paged'   => $page,
-				)
-			);
+		$url = function ( $page ) {
+			return self::url( self::sort_args( self::$sorts ) + array( 'paged' => $page ) );
 		};
 		?>
 		<div class="tablenav bottom">

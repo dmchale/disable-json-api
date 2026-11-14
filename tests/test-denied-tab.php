@@ -158,7 +158,7 @@ class Test_Denied_Tab extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '/wp/v2/posts', $html );
 		$this->assertStringContainsString( 'Stop ignoring', $html );
 		$this->assertStringContainsString( 'No ignored entries for signed-in users.', $html );
-		$this->assertStringContainsString( 'orderby=last&#038;order=desc&#038;view=ignored', $html, 'Sort links keep the view.' );
+		$this->assertStringContainsString( 'visitors_orderby=times&#038;visitors_order=desc&#038;view=ignored', $html, 'Sort links keep the view.' );
 
 		$location = $this->post_ignore( '~logged-out /wp/v2/users', '0' );
 		$this->assertStringContainsString( 'dra_notice=unignored', $location );
@@ -277,6 +277,31 @@ class Test_Denied_Tab extends WP_UnitTestCase {
 		$this->assertLessThan( strpos( $html, '/wp/v2/posts' ), strpos( $html, '/wp/v2/comments' ) );
 		$this->assertStringNotContainsString( '/wp/v2/media', $html );
 		$this->assertStringContainsString( 'Subscriber', $html );
+	}
+
+	/**
+	 * Each list sorts on its own, and its heading links keep the other list's sort.
+	 */
+	public function test_lists_sort_separately() {
+		update_option(
+			Denied_Log::OPTION,
+			array(
+				'a' => self::entry( '/wp/v2/posts', 5 ),
+				'b' => self::entry( '/wp/v2/pages', 50 ),
+				'c' => self::entry( '/wp/v2/users/me', 2, 1000, array( 'subscriber' => null ), array( 'subscriber' ) ),
+				'd' => self::entry( '/wp/v2/media', 9, 1000, array( 'subscriber' => null ), array( 'subscriber' ) ),
+			)
+		);
+
+		$html = $this->render(
+			array(
+				'signed_orderby' => 'endpoint',
+				'signed_order'   => 'asc',
+			)
+		);
+		$this->assertLessThan( strpos( $html, '/wp/v2/users/me' ), strpos( $html, '/wp/v2/media' ), 'Signed-in list by endpoint.' );
+		$this->assertLessThan( strpos( $html, '/wp/v2/posts' ), strpos( $html, '/wp/v2/pages' ), 'Logged-out list still by Times.' );
+		$this->assertStringContainsString( 'signed_orderby=endpoint&#038;signed_order=asc&#038;visitors_orderby=last', $html, 'A logged-out heading keeps the signed-in sort.' );
 	}
 
 	/**
