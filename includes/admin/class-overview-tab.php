@@ -215,6 +215,7 @@ final class Overview_Tab {
 			<?php endif; ?>
 		</section>
 		<?php
+		Telemetry_Tab::render_status_line();
 	}
 
 	/**

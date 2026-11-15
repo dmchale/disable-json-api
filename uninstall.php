@@ -11,7 +11,7 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
 
-$disable_rest_api_options = array( 'disable_rest_api_rules', 'disable_rest_api_rules_unusable', 'disable_rest_api_rules_revisions', 'disable_rest_api_preferences', 'disable_rest_api_denied_log', 'disable_rest_api_denied_ignored', 'disable_rest_api_options', 'DRA_route_whitelist' );
+$disable_rest_api_options = array( 'disable_rest_api_rules', 'disable_rest_api_rules_unusable', 'disable_rest_api_rules_revisions', 'disable_rest_api_preferences', 'disable_rest_api_denied_log', 'disable_rest_api_denied_ignored', 'disable_rest_api_telemetry', 'disable_rest_api_options', 'DRA_route_whitelist' );
 
 /**
  * Deletes the current site's options, and any import an admin uploaded but hadn't confirmed yet
@@ -20,6 +20,7 @@ $disable_rest_api_options = array( 'disable_rest_api_rules', 'disable_rest_api_r
 $disable_rest_api_clean = function () use ( $disable_rest_api_options ) {
 	global $wpdb;
 	array_map( 'delete_option', $disable_rest_api_options );
+	wp_clear_scheduled_hook( 'disable_rest_api_telemetry_send' );
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- once, on uninstall: transients can't be listed any other way.
 	$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( '_transient_disable_rest_api_import_' ) . '%' ) );
 	foreach ( $names as $name ) {

@@ -40,8 +40,10 @@ require_once __DIR__ . '/includes/class-migration.php';
 require_once __DIR__ . '/includes/class-preferences.php';
 require_once __DIR__ . '/includes/class-denied-log.php';
 require_once __DIR__ . '/includes/class-dispatch-guard.php';
+require_once __DIR__ . '/includes/class-telemetry.php';
 
 Dispatch_Guard::register();
+Telemetry::register();
 
 if ( is_admin() ) {
 	require_once __DIR__ . '/includes/class-admin.php';
@@ -49,6 +51,7 @@ if ( is_admin() ) {
 	require_once __DIR__ . '/includes/admin/class-route-names.php';
 	require_once __DIR__ . '/includes/admin/class-rules-tab.php';
 	require_once __DIR__ . '/includes/admin/class-denied-tab.php';
+	require_once __DIR__ . '/includes/admin/class-telemetry-tab.php';
 	require_once __DIR__ . '/includes/admin/class-settings-tab.php';
 	require_once __DIR__ . '/includes/admin/class-notices.php';
 	Admin::register( plugin_basename( __FILE__ ) );

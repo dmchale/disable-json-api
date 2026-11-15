@@ -47,6 +47,7 @@ final class Admin {
 		Overview_Tab::register();
 		Rules_Tab::register();
 		Denied_Tab::register();
+		Telemetry_Tab::register();
 		Settings_Tab::register();
 		Notices::register();
 	}
@@ -278,12 +279,19 @@ final class Admin {
 		?>
 		<div class="wrap dra-wrap">
 			<h1><?php echo esc_html( get_admin_page_title() ); ?></h1>
+			<?php Telemetry_Tab::render_invitation(); ?>
 			<nav class="nav-tab-wrapper" aria-label="<?php esc_attr_e( 'Settings tabs', 'disable-json-api' ); ?>">
 				<?php foreach ( $tabs as $slug => $label ) : ?>
+					<?php
+					// Amber dot on Telemetry until someone decides, even after the invitation is dismissed.
+					$dot = 'telemetry' === $slug && '' === Telemetry::state()
+						? '<span class="dra-dot" aria-hidden="true"></span><span class="screen-reader-text">' . esc_html__( '(not decided yet)', 'disable-json-api' ) . '</span>'
+						: '';
+					?>
 					<?php if ( $slug === $current ) : ?>
-						<a href="<?php echo esc_url( self::url( $slug ) ); ?>" class="nav-tab nav-tab-active" aria-current="page"><?php echo esc_html( $label ); ?></a>
+						<a href="<?php echo esc_url( self::url( $slug ) ); ?>" class="nav-tab nav-tab-active" aria-current="page"><?php echo esc_html( $label ) . $dot; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $dot is escaped above. ?></a>
 					<?php else : ?>
-						<a href="<?php echo esc_url( self::url( $slug ) ); ?>" class="nav-tab"><?php echo esc_html( $label ); ?></a>
+						<a href="<?php echo esc_url( self::url( $slug ) ); ?>" class="nav-tab"><?php echo esc_html( $label ) . $dot; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $dot is escaped above. ?></a>
 					<?php endif; ?>
 				<?php endforeach; ?>
 			</nav>
@@ -293,11 +301,10 @@ final class Admin {
 				<?php Rules_Tab::render(); ?>
 			<?php elseif ( 'denied' === $current ) : ?>
 				<?php Denied_Tab::render(); ?>
-			<?php elseif ( 'settings' === $current ) : ?>
-				<?php Settings_Tab::render(); ?>
+			<?php elseif ( 'telemetry' === $current ) : ?>
+				<?php Telemetry_Tab::render(); ?>
 			<?php else : ?>
-				<h2><?php echo esc_html( $tabs[ $current ] ); ?></h2>
-				<p><?php esc_html_e( 'This tab is not built yet.', 'disable-json-api' ); ?></p>
+				<?php Settings_Tab::render(); ?>
 			<?php endif; ?>
 		</div>
 		<?php

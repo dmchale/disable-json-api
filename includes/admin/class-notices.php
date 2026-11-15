@@ -71,6 +71,10 @@ final class Notices {
 		if ( $unusable && 'lockdown' !== $unusable['in_use'] ) {
 			$notices[ 'unusable-' . get_current_blog_id() ] = (string) $unusable['at'];
 		}
+		// The telemetry invitation; only our settings page shows it (Telemetry_Tab::render_invitation()).
+		if ( '' === Telemetry::state() ) {
+			$notices[ Telemetry_Tab::NOTICE_KEY ] = '1';
+		}
 
 		$dismissed = get_user_meta( get_current_user_id(), self::META, true );
 		$dismissed = is_array( $dismissed ) ? $dismissed : array();
@@ -84,13 +88,22 @@ final class Notices {
 	}
 
 	/**
+	 * The pending notices shown on every admin page: all but the telemetry invitation.
+	 *
+	 * @return array
+	 */
+	private static function everywhere() {
+		return array_diff_key( self::pending(), array( Telemetry_Tab::NOTICE_KEY => '' ) );
+	}
+
+	/**
 	 * Prints the pending notices.
 	 */
 	public static function render() {
 		if ( self::lockdown() ) {
 			self::render_lockdown();
 		}
-		foreach ( self::pending() as $key => $version ) {
+		foreach ( self::everywhere() as $key => $version ) {
 			// Only one kind so far: the settings that couldn't be used.
 			$unusable = Settings::unusable();
 			wp_admin_notice(
@@ -247,7 +260,7 @@ final class Notices {
 	 * Loads the notices script, on any admin page, only while a notice is showing.
 	 */
 	public static function enqueue() {
-		if ( self::pending() || self::lockdown() ) {
+		if ( self::everywhere() || self::lockdown() ) {
 			wp_enqueue_script( 'disable-rest-api-notices', plugins_url( 'js/notices.js', dirname( __DIR__ ) ), array(), VERSION, array( 'in_footer' => true ) );
 		}
 	}

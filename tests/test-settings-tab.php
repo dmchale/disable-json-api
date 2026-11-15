@@ -166,6 +166,7 @@ class Test_Settings_Tab extends WP_UnitTestCase {
 		$this->assert_refused( 'handle_delete_unusable', Settings_Tab::DELETE_UNUSABLE );
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		update_option( 'disable_rest_api_telemetry', array( 'state' => 'no' ) ); // Keeps the telemetry invitation out of pending().
 		$this->assertNotEmpty( Notices::pending() );
 		$location = $this->call( 'handle_delete_unusable', wp_create_nonce( Settings_Tab::DELETE_UNUSABLE ) );
 

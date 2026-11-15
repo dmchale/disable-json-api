@@ -14,7 +14,7 @@ class Test_Uninstall extends WP_UnitTestCase {
 	 * Every option uninstall must delete: the 2.0 rules, their unusable backup, preferences, the
 	 * denied log and its ignored keys, and both 1.x options.
 	 */
-	const OPTIONS = array( 'disable_rest_api_rules', 'disable_rest_api_rules_unusable', 'disable_rest_api_rules_revisions', 'disable_rest_api_preferences', 'disable_rest_api_denied_log', 'disable_rest_api_denied_ignored', 'disable_rest_api_options', 'DRA_route_whitelist' );
+	const OPTIONS = array( 'disable_rest_api_rules', 'disable_rest_api_rules_unusable', 'disable_rest_api_rules_revisions', 'disable_rest_api_preferences', 'disable_rest_api_denied_log', 'disable_rest_api_denied_ignored', 'disable_rest_api_telemetry', 'disable_rest_api_options', 'DRA_route_whitelist' );
 
 	/**
 	 * Stores every option on the current site.
@@ -23,6 +23,7 @@ class Test_Uninstall extends WP_UnitTestCase {
 		foreach ( self::OPTIONS as $option ) {
 			update_option( $option, array( 'x' => 1 ) );
 		}
+		wp_schedule_event( time() + 60, 'weekly', 'disable_rest_api_telemetry_send' );
 		// Imports two admins uploaded but hadn't confirmed yet.
 		set_transient( 'disable_rest_api_import_1', array( 'x' => 1 ), 600 );
 		set_transient( 'disable_rest_api_import_42', array( 'x' => 1 ), 600 );
@@ -35,6 +36,7 @@ class Test_Uninstall extends WP_UnitTestCase {
 		foreach ( self::OPTIONS as $option ) {
 			$this->assertFalse( get_option( $option ), "$option should be deleted on site " . get_current_blog_id() );
 		}
+		$this->assertFalse( wp_next_scheduled( 'disable_rest_api_telemetry_send' ), 'The weekly telemetry send should be unscheduled.' );
 		$this->assertFalse( get_transient( 'disable_rest_api_import_1' ), 'Held imports should be deleted.' );
 		$this->assertFalse( get_transient( 'disable_rest_api_import_42' ), 'Held imports should be deleted.' );
 	}

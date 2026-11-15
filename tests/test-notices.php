@@ -29,6 +29,7 @@ class Test_Notices extends WP_UnitTestCase {
 			)
 		);
 		add_option( Settings::OPTION, 'damaged' );
+		add_option( 'disable_rest_api_telemetry', array( 'state' => 'no' ) ); // Keeps the telemetry invitation out of these counts.
 	}
 
 	/**

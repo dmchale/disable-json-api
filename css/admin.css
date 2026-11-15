@@ -974,3 +974,120 @@
 	border-color: #8a2424;
 	color: #fff;
 }
+
+/* Telemetry: the sharing status, with its button on the right. Green edge only while sharing. */
+.dra-status {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px 24px;
+	padding: 16px;
+	border-left: 4px solid #8c8f94;
+}
+
+.dra-status.is-on {
+	border-left-color: #00a32a;
+}
+
+.dra-status h2 {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	margin: 0;
+	font-size: 15px;
+}
+
+.dra-status .dashicons-yes {
+	color: #007017;
+}
+
+/* Declined: red marks the negative here, not a problem. Bold too, so it doesn't rely on colour alone. */
+.dra-status .dra-not {
+	color: #d63638;
+	font-weight: 700;
+}
+
+.dra-status .dra-buttons,
+.dra-notice .dra-buttons {
+	margin: 0;
+}
+
+.dra-notice .dra-line {
+	margin: 0 0 10px;
+}
+
+/* Telemetry: Dave's note. */
+.dra-letter {
+	padding: 4px 16px;
+}
+
+.dra-letter p {
+	font-size: 14px;
+}
+
+.dra-sharing {
+	display: grid;
+	grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
+	margin: 0;
+}
+
+.dra-sharing dt,
+.dra-sharing dd {
+	margin: 0;
+	padding: 14px 16px;
+	border-top: 1px solid #f0f0f1;
+}
+
+.dra-sharing dt {
+	font-weight: 600;
+	color: #1d2327;
+}
+
+.dra-sharing dt:first-of-type,
+.dra-sharing dt:first-of-type + dd {
+	border-top: 0;
+}
+
+.dra-sharing ul {
+	margin: 0;
+	padding-left: 18px;
+	list-style: disc;
+}
+
+.dra-preview summary {
+	padding: 12px 16px;
+	font-weight: 600;
+	color: #1d2327;
+	cursor: pointer;
+}
+
+.dra-preview pre {
+	margin: 0;
+	padding: 14px 16px;
+	overflow-x: auto;
+	background: #f6f7f7;
+	border-top: 1px solid #dcdcde;
+}
+
+/* Telemetry tab: not decided yet. */
+.dra-dot {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	margin-left: 6px;
+	border-radius: 50%;
+	background: #dba617;
+	vertical-align: middle;
+}
+
+@media screen and (max-width: 600px) {
+	.dra-sharing {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.dra-sharing dd {
+		padding-top: 0;
+		border-top: 0;
+	}
+}
