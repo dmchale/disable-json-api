@@ -433,9 +433,6 @@ final class Settings_Tab {
 		self::render_history();
 		self::render_backup();
 		self::render_start_over();
-		?>
-		<p><?php esc_html_e( 'The rest of this tab is not built yet.', 'disable-json-api' ); ?></p>
-		<?php
 	}
 
 	/**
@@ -775,7 +772,7 @@ final class Settings_Tab {
 		$restore = isset( $_GET['restore'] ) ? absint( $_GET['restore'] ) : 0;
 		?>
 		<h2 id="dra-history"><?php esc_html_e( 'History', 'disable-json-api' ); ?></h2>
-		<p class="dra-desc"><?php esc_html_e( 'Every change to your rules is kept here, newest first.', 'disable-json-api' ); ?></p>
+		<p class="dra-desc"><?php esc_html_e( 'Recent saved versions of your rules, newest first.', 'disable-json-api' ); ?></p>
 		<div class="dra-scroll">
 		<table class="widefat dra-history">
 			<thead>
