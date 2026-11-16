@@ -18,14 +18,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class Route_Names {
 
 	/**
-	 * Group key for routes with no namespace: core trims slashes off namespaces, so none is `/`.
-	 */
-	const NO_GROUP = '/';
-
-	/**
 	 * A group's display name: friendly for core's namespaces, the namespace itself otherwise.
 	 *
-	 * @param string $group Namespace, or NO_GROUP.
+	 * @param string $group Namespace.
 	 * @return string
 	 */
 	public static function group_name( $group ) {
@@ -35,7 +30,6 @@ final class Route_Names {
 			'wp-site-health/v1'  => __( 'Site Health', 'disable-json-api' ),
 			'wp-block-editor/v1' => __( 'Block editor', 'disable-json-api' ),
 			'wp-abilities/v1'    => __( 'Abilities', 'disable-json-api' ),
-			self::NO_GROUP       => __( 'Not in a group', 'disable-json-api' ),
 		);
 		return $names[ $group ] ?? $group;
 	}

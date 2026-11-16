@@ -5,6 +5,7 @@
  * @package Disable_REST_API
  */
 
+use BinaryTemplar\DisableRestApi\Denied_Log;
 use BinaryTemplar\DisableRestApi\Dispatch_Guard;
 use BinaryTemplar\DisableRestApi\Settings;
 
@@ -121,6 +122,24 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 	public function test_no_route_denied_not_404() {
 		$this->check_all();
 		$this->assertDenied( $this->get( '/acme-payroll/v1/employees' ), 401 );
+	}
+
+	/**
+	 * The API index follows the role's default, ignoring a stored rule, and its denials aren't logged (6.4).
+	 */
+	public function test_index_follows_default_and_isnt_logged() {
+		$this->check_all();
+		$settings               = Settings::load();
+		$settings['logged_out'] = array(
+			'default' => false,
+			'routes'  => array( '/' => true ),
+		);
+		update_option( Settings::OPTION, $settings );
+
+		$this->assertDenied( $this->get( '/' ), 401 );
+		$this->assertSame( array(), get_option( Denied_Log::OPTION, array() ) );
+		$this->assertDenied( $this->get( '/wp/v2/posts' ), 401 );
+		$this->assertCount( 1, get_option( Denied_Log::OPTION, array() ), 'Other denials are still logged.' );
 	}
 
 	/**
@@ -401,18 +420,10 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Each batch sub-request is checked (spec 3).
+	 * The batch endpoint itself always passes, with no rule for it, and each sub-request is checked (spec 3, 6.4).
 	 */
 	public function test_batch_sub_requests_checked() {
-		// Leave the outer batch request unchecked, so only the sub-request is judged.
-		add_filter(
-			'disable_rest_api_check_internal_requests',
-			function ( $check, $request ) {
-				return '/batch/v1' !== $request->get_route();
-			},
-			10,
-			2
-		);
+		$this->check_all();
 
 		$request = new WP_REST_Request( 'POST', '/batch/v1' );
 		$request->set_body_params(

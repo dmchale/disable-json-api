@@ -82,7 +82,10 @@ final class Dispatch_Guard {
 				return $result;
 			}
 
-			Denied_Log::record( $settings, $roles, is_user_logged_in(), $route, $route_namespace, self::inside( $request ), time() );
+			// Not the API index: bots hit it constantly, and it has no rule to offer (6.4).
+			if ( '/' !== $route ) {
+				Denied_Log::record( $settings, $roles, is_user_logged_in(), $route, $route_namespace, self::inside( $request ), time() );
+			}
 		}
 
 		// Returned as a response, not a WP_Error: core's batch path hands a pre-dispatch WP_Error

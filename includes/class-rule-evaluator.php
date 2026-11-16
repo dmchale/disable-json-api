@@ -68,11 +68,16 @@ final class Rule_Evaluator {
 	 * @return array|null array( level, key ).
 	 */
 	private static function most_specific( array $rules, $route, $route_namespace ) {
+		// The API index takes no rules, stored ones included: the role's default decides (6.4).
+		if ( '/' === $route ) {
+			return null;
+		}
+
 		if ( isset( $rules['routes'] ) && array_key_exists( $route, (array) $rules['routes'] ) ) {
 			return array( 'routes', $route );
 		}
 
-		// Routes with no namespace take route rules only (6.4).
+		// Other routes with no namespace take route rules only (6.4).
 		if ( '' === $route_namespace ) {
 			return null;
 		}

@@ -28,6 +28,11 @@ final class Access {
 	 * @return bool
 	 */
 	public static function is_allowed( array $settings, array $roles, $route, $route_namespace ) {
+		// Only a wrapper: each request inside a batch is judged on its own (spec 3, 6.4).
+		if ( '/batch/v1' === $route ) {
+			return true;
+		}
+
 		if ( empty( $roles ) ) {
 			return self::role_allows( $settings['logged_out'] ?? null, $route, $route_namespace );
 		}

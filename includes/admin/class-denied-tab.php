@@ -416,14 +416,14 @@ final class Denied_Tab {
 			$ignored ? esc_html__( 'Stop ignoring', 'disable-json-api' ) : esc_html__( 'Ignore', 'disable-json-api' )
 		);
 
-		// Only for an endpoint the site still has: the Rules tab can't show one that's gone.
+		// Only for an endpoint the Rules tab shows: one the site still has, in a namespace.
 		$options = null === $route ? null : rest_get_server()->get_route_options( $route );
-		if ( is_array( $options ) ) {
+		if ( ! empty( $options['namespace'] ) ) {
 			$reasons = is_array( $entry['reasons'] ?? null ) ? $entry['reasons'] : array();
 			$url     = add_query_arg(
 				array(
 					'role'     => rawurlencode( (string) ( array_key_first( $reasons ) ?? Rules_Tab::VISITORS ) ),
-					'group'    => rawurlencode( empty( $options['namespace'] ) ? Route_Names::NO_GROUP : (string) $options['namespace'] ),
+					'group'    => rawurlencode( (string) $options['namespace'] ),
 					'endpoint' => rawurlencode( $route ),
 				),
 				Admin::url( 'rules' )

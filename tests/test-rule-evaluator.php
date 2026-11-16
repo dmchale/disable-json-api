@@ -127,17 +127,27 @@ class Test_Rule_Evaluator extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Routes with no namespace (`/`, `/batch/v1`) take route rules only, else the default.
+	 * The API index takes no rules, even stored ones: the default decides. Other routes with no
+	 * namespace take route rules only, else the default (6.4).
 	 */
 	public function test_route_without_namespace() {
 		$rules = array(
 			'default'    => false,
 			'namespaces' => array( '' => true ),
 			'prefixes'   => array( '/batch' => true ),
-			'routes'     => array( '/' => true ),
+			'routes'     => array(
+				'/'          => true,
+				'/no-ns/one' => true,
+			),
 		);
-		$this->assertTrue( Rule_Evaluator::is_allowed( $rules, '/', null ) );
-		$this->assertFalse( Rule_Evaluator::is_allowed( $rules, '/batch/v1', null ) );
+		$this->assertFalse( Rule_Evaluator::is_allowed( $rules, '/', null ), 'A stored rule for the index is ignored.' );
+		$this->assertNull( Rule_Evaluator::decided_by( $rules, '/', null ) );
+		$blocks_index = array(
+			'default' => true,
+			'routes'  => array( '/' => false ),
+		);
+		$this->assertTrue( Rule_Evaluator::is_allowed( $blocks_index, '/', null ) );
+		$this->assertTrue( Rule_Evaluator::is_allowed( $rules, '/no-ns/one', null ) );
 		$this->assertFalse( Rule_Evaluator::is_allowed( $rules, '/batch/v1', '' ) );
 	}
 
@@ -157,10 +167,10 @@ class Test_Rule_Evaluator extends WP_UnitTestCase {
 			'default'  => true,
 			'all'      => true,
 			'prefixes' => array( '/wp/v2/users' => false ),
-			'routes'   => array( '/' => false ),
+			'routes'   => array( '/wp/v2/posts' => false ),
 		);
 		$this->assertTrue( Rule_Evaluator::is_allowed( $rules, '/wp/v2/users', 'wp/v2' ) );
-		$this->assertTrue( Rule_Evaluator::is_allowed( $rules, '/', null ) );
+		$this->assertTrue( Rule_Evaluator::is_allowed( $rules, '/wp/v2/posts', 'wp/v2' ) );
 
 		unset( $rules['all'] );
 		$this->assertFalse( Rule_Evaluator::is_allowed( $rules, '/wp/v2/users', 'wp/v2' ), 'Without the flag the blocks apply again.' );
@@ -180,10 +190,10 @@ class Test_Rule_Evaluator extends WP_UnitTestCase {
 				array(
 					'default' => true,
 					'all'     => 1,
-					'routes'  => array( '/' => false ),
+					'routes'  => array( '/wp/v2/posts' => false ),
 				),
-				'/',
-				null
+				'/wp/v2/posts',
+				'wp/v2'
 			),
 			'Only a strict true counts.'
 		);
