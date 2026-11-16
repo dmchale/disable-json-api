@@ -219,11 +219,11 @@ final class Denied_Tab {
 		<?php if ( 'ignored' === self::$view ) : ?>
 			<p class="dra-desc dra-views-desc"><?php esc_html_e( 'Ignored entries stay blocked and keep counting. They\'re only kept out of the main list.', 'disable-json-api' ); ?></p>
 		<?php endif; ?>
-		<h2><?php esc_html_e( 'Signed-in users', 'disable-json-api' ); ?></h2>
+		<h2 id="dra-signed"><?php esc_html_e( 'Signed-in users', 'disable-json-api' ); ?></h2>
 		<p class="dra-desc"><?php esc_html_e( 'A blocked signed-in user may mean a feature on your site isn\'t working for them. All of them are listed here.', 'disable-json-api' ); ?></p>
 		<?php self::render_table( $signed, 'signed', '' === self::$view ? __( 'No signed-in users have been blocked.', 'disable-json-api' ) : __( 'No ignored entries for signed-in users.', 'disable-json-api' ) ); ?>
 
-		<h2><?php esc_html_e( 'Logged-out visitors', 'disable-json-api' ); ?></h2>
+		<h2 id="dra-visitors"><?php esc_html_e( 'Logged-out visitors', 'disable-json-api' ); ?></h2>
 		<p class="dra-desc"><?php esc_html_e( 'Often bots probing your site. Allow only what your site needs.', 'disable-json-api' ); ?></p>
 		<?php
 		self::render_table( array_slice( $visits, ( self::$paged - 1 ) * self::PER_PAGE, self::PER_PAGE ), 'visitors', '' === self::$view ? __( 'No logged-out visitors have been blocked.', 'disable-json-api' ) : __( 'No ignored entries for logged-out visitors.', 'disable-json-api' ) );
@@ -233,7 +233,7 @@ final class Denied_Tab {
 			self::$paged,
 			__( 'Logged-out visitors pages', 'disable-json-api' ),
 			function ( $page ) {
-				return self::url( self::sort_args( self::$sorts ) + array( 'paged' => $page ) );
+				return self::url( self::sort_args( self::$sorts ) + array( 'paged' => $page ) ) . '#dra-visitors'; // Lands back on this list, not the top of the page.
 			}
 		);
 	}
@@ -354,7 +354,7 @@ final class Denied_Tab {
 		if ( 'signed' === $table && self::$paged > 1 ) {
 			$args['paged'] = self::$paged;
 		}
-		$url = self::url( $args );
+		$url = self::url( $args ) . '#dra-' . $table;
 		// Core's classes: "sorted <order>" for the current column, otherwise "sortable" plus the order a click won't give.
 		$class = $current ? 'sorted ' . $sort[1] : 'sortable ' . ( 'asc' === $next ? 'desc' : 'asc' );
 		?>
