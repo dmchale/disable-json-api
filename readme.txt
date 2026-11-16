@@ -36,6 +36,14 @@ While logged into WordPress as any user, the REST API will function as intended.
 
 This plugin is ONLY meant to disable endpoints accessible via the core REST API that is part of WordPress itself. If a plugin or theme has implemented their own REST API (not to be confused with implementing their own endpoints within the WordPress API) this plugin will have no effect.
 
+= Does this plugin send any data from my site? =
+
+Only if you choose to share usage data. Nothing is sent until an admin opts in on the plugin's Telemetry tab, and you can stop at any time.
+
+When sharing is on, the plugin sends a report to telemetry.binarytemplar.com, run by the plugin's author: once when you opt in, then about once a week. It contains your rules, including any custom endpoint and role names, plus your WordPress, PHP and plugin versions, whether it's a multisite, and a random ID for your site. Your site's address, your content, users, email addresses or passwords, and the requests your site blocked are never sent. Stopping deletes the random ID, and nothing more is sent.
+
+The Telemetry tab shows a preview of the report. For how the data is handled and how long it's kept, see the [privacy policy](https://www.binarytemplar.com/privacy/#telemetry).
+
 == Screenshots ==
 
 1. The Settings page lets you selectively whitelist endpoints registered with the REST API, on a per-user-role basis.

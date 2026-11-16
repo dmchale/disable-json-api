@@ -183,39 +183,21 @@ final class Telemetry_Tab {
 		<section class="dra-box" aria-label="<?php esc_attr_e( 'What sharing means', 'disable-json-api' ); ?>">
 			<dl class="dra-sharing">
 				<dt><?php esc_html_e( 'What is sent', 'disable-json-api' ); ?></dt>
-				<dd><ul>
-					<li><?php esc_html_e( 'Your rules: each role\'s default and which groups, families and endpoints it allows or blocks.', 'disable-json-api' ); ?></li>
-					<li><?php esc_html_e( 'The names in those rules as they are, including custom endpoint and role names. These can reveal which plugins your site runs.', 'disable-json-api' ); ?></li>
-					<li><?php esc_html_e( 'Whether this is a multisite network.', 'disable-json-api' ); ?></li>
-					<li><?php esc_html_e( 'A random ID created for this site when you turn sharing on, so reports from the same site can be grouped. It isn\'t based on your site\'s address, and it\'s deleted when you stop sharing.', 'disable-json-api' ); ?></li>
-					<li><?php esc_html_e( 'Your WordPress, PHP and plugin versions.', 'disable-json-api' ); ?></li>
-				</ul></dd>
-				<dt><?php esc_html_e( 'What is never sent', 'disable-json-api' ); ?></dt>
-				<dd><ul>
-					<li><?php esc_html_e( 'Your site\'s address.', 'disable-json-api' ); ?></li>
-					<li><?php esc_html_e( 'Your content, users, email addresses or passwords.', 'disable-json-api' ); ?></li>
-					<li><?php esc_html_e( 'The requests your site blocked.', 'disable-json-api' ); ?></li>
-				</ul></dd>
-				<dt><?php esc_html_e( 'Where it goes', 'disable-json-api' ); ?></dt>
 				<dd>
-					<code>telemetry.binarytemplar.com</code>, <?php esc_html_e( 'run by the plugin\'s author.', 'disable-json-api' ); ?>
-					<a href="<?php echo esc_url( Telemetry::PRIVACY_URL ); ?>"><?php esc_html_e( 'How we handle this data', 'disable-json-api' ); ?></a>
+					<?php esc_html_e( 'Your rules, including any custom endpoint and role names, plus your WordPress, PHP and plugin versions, whether it\'s a multisite, and a random ID for this site.', 'disable-json-api' ); ?>
+					<details class="dra-preview">
+						<summary><?php esc_html_e( 'Preview what your site would send', 'disable-json-api' ); ?></summary>
+						<?php
+						// The rules are shown as a placeholder: the point is everything sent besides them.
+						$payload['rules'] = '__RULES__';
+						$preview          = str_replace( '"__RULES__"', '{{your_saved_rules}}', wp_json_encode( $payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+						?>
+						<pre><?php echo esc_html( $preview ); ?></pre>
+					</details>
 				</dd>
-				<dt><?php esc_html_e( 'When', 'disable-json-api' ); ?></dt>
-				<dd><?php esc_html_e( 'Periodically while sharing is on. Stopping takes effect immediately, and nothing more is sent.', 'disable-json-api' ); ?></dd>
+				<dt><?php esc_html_e( 'What is never sent', 'disable-json-api' ); ?></dt>
+				<dd><?php esc_html_e( 'Your site\'s address, your content, users, email addresses or passwords, or the requests your site blocked.', 'disable-json-api' ); ?></dd>
 			</dl>
-		</section>
-
-		<section class="dra-box">
-			<details class="dra-preview">
-				<summary><?php esc_html_e( 'What would be sent from this site', 'disable-json-api' ); ?></summary>
-				<?php
-				// The rules are shown as a placeholder: the point is everything sent besides them.
-				$payload['rules'] = '__RULES__';
-				$preview          = str_replace( '"__RULES__"', '{{your_saved_rules}}', wp_json_encode( $payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
-				?>
-				<pre><?php echo esc_html( $preview ); ?></pre>
-			</details>
 		</section>
 		<?php
 	}

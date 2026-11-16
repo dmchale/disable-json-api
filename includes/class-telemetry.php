@@ -31,11 +31,6 @@ final class Telemetry {
 	const ENDPOINT = 'https://telemetry.binarytemplar.com/disable-rest-api/v1/report';
 
 	/**
-	 * Where "How we handle this data" goes.
-	 */
-	const PRIVACY_URL = 'https://www.binarytemplar.com/privacy/#telemetry';
-
-	/**
 	 * WP-Cron hook of the weekly send.
 	 */
 	const CRON = 'disable_rest_api_telemetry_send';

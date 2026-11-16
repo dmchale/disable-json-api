@@ -1049,25 +1049,22 @@
 	border-top: 0;
 }
 
-.dra-sharing ul {
-	margin: 0;
-	padding-left: 18px;
-	list-style: disc;
+.dra-preview {
+	margin-top: 8px;
 }
 
 .dra-preview summary {
-	padding: 12px 16px;
-	font-weight: 600;
-	color: #1d2327;
+	width: fit-content; /* Clickable over the arrow and words only; keeps the arrow, which display: inline-block would drop in Chrome. */
+	color: #2271b1;
 	cursor: pointer;
 }
 
 .dra-preview pre {
-	margin: 0;
-	padding: 14px 16px;
+	margin: 8px 0 0;
+	padding: 12px 14px;
 	overflow-x: auto;
 	background: #f6f7f7;
-	border-top: 1px solid #dcdcde;
+	border: 1px solid #dcdcde;
 }
 
 /* Telemetry tab: not decided yet. */
