@@ -679,6 +679,7 @@ final class Settings_Tab {
 			'overview'       => __( '(from Overview)', 'disable-json-api' ),
 			'denied'         => __( '(from Denied)', 'disable-json-api' ),
 			'changed'        => __( '(from What changed)', 'disable-json-api' ),
+			'inactive'       => __( '(from Inactive rules)', 'disable-json-api' ),
 			'lockdown-reset' => __( '(from the lockdown notice)', 'disable-json-api' ),
 			'reset'          => __( '(from Start over)', 'disable-json-api' ),
 			'import'         => __( '(from Import)', 'disable-json-api' ),

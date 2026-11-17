@@ -1166,6 +1166,59 @@
 	min-width: 560px;
 }
 
+/* Inactive rules: red badge and marked rows while any rule needs checking. */
+.dra-count.is-risky {
+	background: #d63638;
+}
+
+.dra-intro h2 {
+	margin: 0 0 6px;
+}
+
+.dra-warn {
+	display: flex;
+	gap: 8px;
+	align-items: flex-start;
+	margin: 10px 0 0;
+	padding: 10px 12px;
+	background: #fcf9e8;
+	border: 1px solid #f0e6b8;
+}
+
+.dra-warn .dashicons {
+	color: #996800;
+}
+
+.dra-inactive {
+	min-width: 760px;
+}
+
+.dra-inactive tr.dra-risky td,
+.dra-inactive tr.dra-risky th {
+	background: #fcf9e8;
+}
+
+.dra-does {
+	font-weight: 600;
+}
+
+.dra-does.is-allow {
+	color: #007017;
+}
+
+.dra-does.is-block {
+	color: #b32d2e;
+}
+
+.dra-check {
+	display: inline-flex;
+	gap: 4px;
+	align-items: center;
+	color: #996800;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
 .dra-quiet {
 	display: flex;
 	gap: 8px;

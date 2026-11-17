@@ -5,9 +5,11 @@
 ( function () {
 	'use strict';
 
-	// A form with data-dra-confirm asks before it submits. Notices' forms are js/notices.js's, so they don't ask twice.
+	// A form, or the button that submits it, with data-dra-confirm asks first. Notices' forms are
+	// js/notices.js's, so they don't ask twice.
 	document.addEventListener( 'submit', function ( event ) {
-		var message = ! event.target.closest( '.dra-notice' ) && event.target.getAttribute( 'data-dra-confirm' );
+		var button = event.submitter && event.submitter.hasAttribute( 'data-dra-confirm' ) ? event.submitter : event.target;
+		var message = ! event.target.closest( '.dra-notice' ) && button.getAttribute( 'data-dra-confirm' );
 		if ( message && ! window.confirm( message ) ) {
 			event.preventDefault();
 		}

@@ -47,6 +47,7 @@ final class Admin {
 		Overview_Tab::register();
 		Rules_Tab::register();
 		What_Changed_Tab::register();
+		Inactive_Rules_Tab::register();
 		Denied_Tab::register();
 		Telemetry_Tab::register();
 		Settings_Tab::register();
@@ -205,10 +206,12 @@ final class Admin {
 	public static function tabs() {
 		// After a 1.x upgrade, while anything is left to review ("What changed" tab).
 		$changed = What_Changed::to_review() ? array( 'changed' => __( 'What changed', 'disable-json-api' ) ) : array();
+		// While any stored rule matches no endpoint ("Inactive rules" tab).
+		$inactive = Inactive_Rules_Tab::counts()[0] ? array( 'inactive' => __( 'Inactive rules', 'disable-json-api' ) ) : array();
 		return array(
 			'overview' => __( 'Overview', 'disable-json-api' ),
 			'rules'    => __( 'Rules', 'disable-json-api' ),
-		) + $changed + array(
+		) + $changed + $inactive + array(
 			'denied'    => __( 'Denied', 'disable-json-api' ),
 			'telemetry' => __( 'Telemetry', 'disable-json-api' ),
 			'settings'  => __( 'Settings', 'disable-json-api' ),
@@ -301,12 +304,23 @@ final class Admin {
 						? '<span class="dra-dot" aria-hidden="true"></span><span class="screen-reader-text">' . esc_html__( '(not decided yet)', 'disable-json-api' ) . '</span>'
 						: '';
 					// A temporary tab: dashed, with how many are left in a grey badge.
-					$extra = 'changed' === $slug ? ' dra-tab-extra' : '';
+					$extra = in_array( $slug, array( 'changed', 'inactive' ), true ) ? ' dra-tab-extra' : '';
 					if ( 'changed' === $slug ) {
 						$left = What_Changed::to_review();
 						$dot  = '<span class="dra-count" aria-hidden="true">' . esc_html( number_format_i18n( $left ) ) . '</span><span class="screen-reader-text">'
 							/* translators: %s: number of endpoints */
 							. esc_html( sprintf( _n( '(%s left to review)', '(%s left to review)', $left, 'disable-json-api' ), number_format_i18n( $left ) ) ) . '</span>';
+					} elseif ( 'inactive' === $slug ) {
+						// Grey normally, red while any rule needs checking.
+						list( $total, $risky ) = Inactive_Rules_Tab::counts();
+						$dot                   = '<span class="dra-count' . ( $risky ? ' is-risky' : '' ) . '" aria-hidden="true">' . esc_html( number_format_i18n( $total ) ) . '</span><span class="screen-reader-text">'
+							. esc_html(
+								$risky
+									/* translators: 1: number of rules, 2: how many need checking */
+									? sprintf( _n( '(%1$s inactive rule, %2$s needs checking)', '(%1$s inactive rules, %2$s need checking)', $total, 'disable-json-api' ), number_format_i18n( $total ), number_format_i18n( $risky ) )
+									/* translators: %s: number of rules */
+									: sprintf( _n( '(%s inactive rule)', '(%s inactive rules)', $total, 'disable-json-api' ), number_format_i18n( $total ) )
+							) . '</span>';
 					}
 					?>
 					<?php if ( $slug === $current ) : ?>
@@ -322,6 +336,8 @@ final class Admin {
 				<?php Rules_Tab::render(); ?>
 			<?php elseif ( 'changed' === $current ) : ?>
 				<?php What_Changed_Tab::render(); ?>
+			<?php elseif ( 'inactive' === $current ) : ?>
+				<?php Inactive_Rules_Tab::render(); ?>
 			<?php elseif ( 'denied' === $current ) : ?>
 				<?php Denied_Tab::render(); ?>
 			<?php elseif ( 'telemetry' === $current ) : ?>
