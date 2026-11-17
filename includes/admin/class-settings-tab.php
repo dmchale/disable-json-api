@@ -348,6 +348,10 @@ final class Settings_Tab {
 		if ( $changes ) {
 			Preferences::set( $changes );
 		}
+		// Off means nothing blocked is kept, so the log already recorded goes too (Ignored flags included).
+		if ( 'off' === ( $changes['denied_log'] ?? '' ) ) {
+			Denied_Log::clear();
+		}
 		if ( Preferences::ask_before_ignoring() !== $ask ) {
 			Preferences::set_for_user( array( 'ask_ignore' => $ask ) );
 		}
@@ -441,7 +445,7 @@ final class Settings_Tab {
 	private static function render_preferences() {
 		$level  = Denied_Log::level();
 		$levels = array(
-			'off'      => array( __( 'Off', 'disable-json-api' ), __( 'Nothing is recorded, and the Denied tab stays empty.', 'disable-json-api' ) ),
+			'off'      => array( __( 'Off', 'disable-json-api' ), __( 'Nothing is recorded, and the Denied tab is hidden. Turning it off clears the current log.', 'disable-json-api' ) ),
 			'normal'   => array( __( 'Normal', 'disable-json-api' ), __( 'Repeat blocks are counted at most once a minute per entry.', 'disable-json-api' ) ),
 			'vigilant' => array( __( 'Vigilant', 'disable-json-api' ), __( 'Every blocked request is counted: use with caution', 'disable-json-api' ), __( 'Vigilant mode writes to the database on every block, which can slow a busy site or one hit by lots of bots.', 'disable-json-api' ) ),
 		);

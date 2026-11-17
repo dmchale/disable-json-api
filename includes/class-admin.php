@@ -211,8 +211,7 @@ final class Admin {
 		return array(
 			'overview' => __( 'Overview', 'disable-json-api' ),
 			'rules'    => __( 'Rules', 'disable-json-api' ),
-		) + $changed + $inactive + array(
-			'denied'    => __( 'Denied', 'disable-json-api' ),
+		) + $changed + $inactive + ( 'off' === Denied_Log::level() ? array() : array( 'denied' => __( 'Denied', 'disable-json-api' ) ) ) + array(
 			'telemetry' => __( 'Telemetry', 'disable-json-api' ),
 			'settings'  => __( 'Settings', 'disable-json-api' ),
 		);

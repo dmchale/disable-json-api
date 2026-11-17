@@ -284,6 +284,32 @@ class Test_Settings_Tab extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Turning the log off clears what it had recorded, Ignored flags included; saving it off again
+	 * (or anything else) doesn't touch the log.
+	 */
+	public function test_log_off_clears_it() {
+		update_option( Denied_Log::OPTION, array( '~logged-out /wp/v2/users' => array( 'count' => 3 ) ) );
+		update_option( Denied_Log::IGNORED, array( '~logged-out /wp/v2/users' => true ) );
+		$this->save_preferences(
+			array(
+				'revisions'  => (string) Settings::revisions_to_keep(),
+				'denied_log' => 'vigilant',
+			)
+		);
+		$this->assertNotFalse( get_option( Denied_Log::OPTION ), 'Another level keeps the log.' );
+
+		$this->save_preferences(
+			array(
+				'revisions'  => (string) Settings::revisions_to_keep(),
+				'denied_log' => 'off',
+			)
+		);
+		$this->assertFalse( get_option( Denied_Log::OPTION ) );
+		$this->assertFalse( get_option( Denied_Log::IGNORED ) );
+		$this->assertStringContainsString( 'Turning it off clears the current log.', $this->render() );
+	}
+
+	/**
 	 * Preferences needs a nonce and an admin.
 	 */
 	public function test_preferences_refused() {

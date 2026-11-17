@@ -164,16 +164,8 @@ final class Denied_Tab {
 					echo esc_html( sprintf( __( 'The log keeps up to %d entries, one for each endpoint and who it blocked. When it\'s full, entries for logged-out visitors make room first.', 'disable-json-api' ), Denied_Log::CAP ) );
 					?>
 				</p>
-				<?php
-				// Its own line, since Change is about this setting only.
-				$levels = array(
-					'normal'   => __( 'Repeat blocks are counted at most once a minute per entry.', 'disable-json-api' ),
-					'vigilant' => __( 'Every blocked request is counted.', 'disable-json-api' ),
-				);
-				?>
-				<?php if ( isset( $levels[ $level ] ) ) : ?>
-					<p class="dra-desc"><?php echo esc_html( $levels[ $level ] ); ?> <a href="<?php echo esc_url( Admin::url( 'settings' ) . '#dra-denied-log' ); ?>"><?php esc_html_e( 'Change', 'disable-json-api' ); ?></a></p>
-				<?php endif; ?>
+				<?php // Its own line, since Change is about this setting only. Off hides the tab (Admin::tabs()). ?>
+				<p class="dra-desc"><?php echo 'vigilant' === $level ? esc_html__( 'Every blocked request is counted.', 'disable-json-api' ) : esc_html__( 'Repeat blocks are counted at most once a minute per entry.', 'disable-json-api' ); ?> <a href="<?php echo esc_url( Admin::url( 'settings' ) . '#dra-denied-log' ); ?>"><?php esc_html_e( 'Change', 'disable-json-api' ); ?></a></p>
 			</div>
 			<?php if ( $stored ) : ?>
 				<?php
@@ -191,19 +183,6 @@ final class Denied_Tab {
 			<?php endif; ?>
 		</div>
 		<?php
-		if ( 'off' === $level ) {
-			wp_admin_notice(
-				sprintf(
-					/* translators: %s: link to the Settings tab */
-					esc_html__( 'Logging is off, so new blocks aren\'t recorded. You can turn it on in %s.', 'disable-json-api' ),
-					'<a href="' . esc_url( Admin::url( 'settings' ) . '#dra-denied-log' ) . '">' . esc_html__( 'Settings', 'disable-json-api' ) . '</a>'
-				),
-				array(
-					'type'               => 'warning',
-					'additional_classes' => array( 'inline' ),
-				)
-			);
-		}
 		$views = array(
 			''        => array( __( 'All', 'disable-json-api' ), count( $all ) - count( $ignored ) ),
 			'ignored' => array( __( 'Ignored', 'disable-json-api' ), count( $ignored ) ),

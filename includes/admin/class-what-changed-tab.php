@@ -369,7 +369,7 @@ final class What_Changed_Tab {
 		);
 		$pages    = max( 1, (int) ceil( count( $shown ) / self::PER_PAGE ) );
 		$paged    = min( $pages, max( 1, $paged ) );
-		$times    = self::blocked( $who );
+		$times    = 'off' === Denied_Log::level() ? null : self::blocked( $who );
 		$id       = self::anchor( $who );
 		$settings = Settings::load();
 		$rules    = Rules_Tab::VISITORS === $who ? ( $settings['logged_out'] ?? array() ) : ( $settings['roles'][ $who ] ?? array() );
@@ -424,19 +424,23 @@ final class What_Changed_Tab {
 						<tr>
 							<th scope="col"><?php esc_html_e( 'Endpoint', 'disable-json-api' ); ?></th>
 							<th scope="col"><?php esc_html_e( 'Group', 'disable-json-api' ); ?></th>
-							<th scope="col" class="dra-num"><?php esc_html_e( 'Blocked since upgrading', 'disable-json-api' ); ?></th>
+							<?php if ( null !== $times ) : ?>
+								<th scope="col" class="dra-num"><?php esc_html_e( 'Blocked since upgrading', 'disable-json-api' ); ?></th>
+							<?php endif; ?>
 							<th scope="col" class="dra-acts"><span class="screen-reader-text"><?php esc_html_e( 'Actions', 'disable-json-api' ); ?></span></th>
 						</tr>
 					</thead>
 					<tbody>
 						<?php if ( ! $shown ) : ?>
-							<tr><td colspan="4"><?php esc_html_e( 'Nothing here.', 'disable-json-api' ); ?></td></tr>
+							<tr><td colspan="<?php echo null === $times ? 3 : 4; ?>"><?php esc_html_e( 'Nothing here.', 'disable-json-api' ); ?></td></tr>
 						<?php endif; ?>
 						<?php foreach ( array_slice( $shown, ( $paged - 1 ) * self::PER_PAGE, self::PER_PAGE, true ) as $route => list( $route_namespace ) ) : ?>
 							<tr>
 								<td><span class="dra-path"><?php echo Route_Names::route_name( (string) $route, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in route_name(). ?></span></td>
 								<td><?php echo esc_html( Route_Names::group_name( $route_namespace ) ); ?></td>
-								<?php if ( empty( $times[ $route ] ) ) : ?>
+								<?php if ( null === $times ) : ?>
+									<?php // Logging is off: no column, rather than "not yet" everywhere. ?>
+								<?php elseif ( empty( $times[ $route ] ) ) : ?>
 									<td class="dra-num dra-desc"><?php esc_html_e( 'not yet', 'disable-json-api' ); ?></td>
 								<?php else : ?>
 									<td class="dra-num">

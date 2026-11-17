@@ -5,6 +5,7 @@
  * @package Disable_REST_API
  */
 
+use BinaryTemplar\DisableRestApi\Admin;
 use BinaryTemplar\DisableRestApi\Denied_Log;
 use BinaryTemplar\DisableRestApi\Denied_Tab;
 use BinaryTemplar\DisableRestApi\Preferences;
@@ -424,25 +425,30 @@ class Test_Denied_Tab extends WP_UnitTestCase {
 	}
 
 	/**
-	 * With logging off the tab says so; an empty log says nothing has been blocked.
+	 * An empty log says nothing has been blocked; the logging level shows with a link to change it.
 	 */
-	public function test_off_and_empty() {
+	public function test_level_and_empty() {
 		$html = $this->render();
 		$this->assertStringContainsString( 'No signed-in users have been blocked.', $html );
 		$this->assertStringContainsString( 'No logged-out visitors have been blocked.', $html );
 		$this->assertStringContainsString( 'counted at most once a minute', $html );
-		$this->assertStringNotContainsString( 'Logging is off', $html );
-
 		$this->assertStringContainsString( 'tab=settings#dra-denied-log">Change</a>', $html );
 
 		update_option( Preferences::OPTION, array( 'denied_log' => 'vigilant' ) );
 		$html = $this->render();
 		$this->assertStringContainsString( 'Every blocked request is counted. <a', $html );
 		$this->assertStringNotContainsString( 'once a minute', $html );
+	}
 
+	/**
+	 * With logging off there's no Denied tab, and asking for it shows Overview.
+	 */
+	public function test_off_hides_tab() {
+		$this->assertArrayHasKey( 'denied', Admin::tabs() );
 		update_option( Preferences::OPTION, array( 'denied_log' => 'off' ) );
-		$html = $this->render();
-		$this->assertStringContainsString( 'Logging is off', $html );
-		$this->assertStringNotContainsString( '>Change</a>', $html, 'Off has its own notice and link.' );
+		$this->assertArrayNotHasKey( 'denied', Admin::tabs() );
+		$_GET['tab'] = 'denied';
+		$this->assertSame( 'overview', Admin::current_tab() );
+		unset( $_GET['tab'] );
 	}
 }

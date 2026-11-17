@@ -6,6 +6,7 @@
  */
 
 use BinaryTemplar\DisableRestApi\Admin;
+use BinaryTemplar\DisableRestApi\Preferences;
 use BinaryTemplar\DisableRestApi\Rules_Tab;
 use BinaryTemplar\DisableRestApi\Settings;
 use BinaryTemplar\DisableRestApi\What_Changed;
@@ -203,6 +204,10 @@ class Test_What_Changed extends WP_UnitTestCase {
 		$this->assertStringContainsString( '0 of ', $html );
 		$this->assertStringContainsString( 'To review <span class="count">(', $html );
 		$this->assertStringContainsString( '<b>Author</b>: nothing changed.', $html, 'Every endpoint was in its snapshot.' );
+		$this->assertStringContainsString( 'Blocked since upgrading', $html );
+		update_option( Preferences::OPTION, array( 'denied_log' => 'off' ) );
+		$this->assertStringNotContainsString( 'Blocked since upgrading', $this->page( 'changed' ), 'Nothing is counted while the log is off.' );
+		delete_option( Preferences::OPTION );
 		$this->assertStringNotContainsString( 'Administrator', substr( $html, strpos( $html, 'dra-quiet' ) ), 'Settings managers always have full access.' );
 
 		// A filter and page belong to one box only.
