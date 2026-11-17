@@ -128,7 +128,9 @@ rules 'array( "schema" => Settings::SCHEMA,
 req GET /wp/v2/posts;                       check "logged out: allowed route 200" status 200
 req GET /wp/v2/users;                       check "logged out: blocked route 401 rest_cannot_access" ours 401
 req GET "/wp/v2/posts/$POST_ID?_embed";     check "_embed: author blocked inside an allowed request" json '[._embedded.author[] | .code == "rest_cannot_access"] | length > 0 and all'
-req POST /batch/v1 '{"requests":[{"method":"POST","path":"/wp/v2/posts","body":{"title":"x"}},{"method":"POST","path":"/wp/v2/users","body":{"username":"x"}}]}'
+# A route nothing else here is denied (the _embed above hits comments and terms): the "normal" log
+# level throttles repeats of an entry, `inside` included.
+req POST /batch/v1 '{"requests":[{"method":"POST","path":"/wp/v2/posts","body":{"title":"x"}},{"method":"POST","path":"/wp/v2/pages","body":{"title":"x"}}]}'
 check "batch: each item judged on its own" json '.responses[0].body.code != "rest_cannot_access" and .responses[1].body.code == "rest_cannot_access"'
 req GET /acme-payroll/v1/employees;         check "unknown path: same 401, not 404" ours 401
 req GET /;                                  check "index: blocked for a managed default" ours 401
@@ -144,7 +146,7 @@ req -u "$ADMIN_APP" GET /;                  check "administrator: index too" sta
 LOG=$(wp option get disable_rest_api_denied_log --format=json 2> /dev/null || echo '{}')
 log() { jq -e "$1" <<< "$LOG"; }
 check "denied log: _embed entry names its request" log '[.[] | select(.route == "/wp/v2/users/(?P<id>[\\d]+)" and .inside != null)] | length > 0'
-check "denied log: batch entry names /batch/v1" log '[.[] | select(.inside == "/batch/v1")] | length > 0'
+check "denied log: batch entry names /batch/v1" log '[.[] | select(.route == "/wp/v2/pages" and .inside == "/batch/v1")] | length == 1'
 check "denied log: signed-in entry has the role" log '[.[] | select(.roles == ["subscriber"])] | length > 0'
 check "denied log: the index isn't logged" log '[.[] | select(.route == "/")] | length == 0'
 
@@ -161,7 +163,7 @@ check "settings page: names what uses dra_allow_rest_api" grep -q 'Used by: DRA 
 rm -f "$MU_FILE"
 
 # Internal dispatches during a normal page load aren't checked (internal dispatch policy).
-rules 'Settings::defaults() + array( "roles" => array( "editor" => array( "default" => false ) ) )'
+rules 'array_merge( Settings::defaults(), array( "roles" => array( "editor" => array( "default" => false ) ) ) )'
 curl -s -b "$ED_COOKIES" -o "$TMP/editor.html" "$SITE/wp-admin/post.php?post=$POST_ID&action=edit"
 check "block editor: preloads for a managed editor with nothing allowed" grep -q 'createPreloadingMiddleware' "$TMP/editor.html"
 check "block editor: no denial in the preloaded data" bash -c "! grep -q rest_cannot_access '$TMP/editor.html'"
