@@ -146,7 +146,8 @@ final class Denied_Log {
 	 */
 	public static function still_blocked( array $settings ) {
 		$server = rest_get_server();
-		$out    = array();
+		$server->get_routes(); // Core fills in get_route_options() only while listing the routes.
+		$out = array();
 		foreach ( self::entries() as $key => $entry ) {
 			$route   = isset( $entry['route'] ) && is_string( $entry['route'] ) ? $entry['route'] : null;
 			$options = null === $route ? null : $server->get_route_options( $route );

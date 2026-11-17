@@ -5,6 +5,7 @@
  * @package Disable_REST_API
  */
 
+use BinaryTemplar\DisableRestApi\Admin;
 use BinaryTemplar\DisableRestApi\Rules_Tab;
 use BinaryTemplar\DisableRestApi\Settings;
 use BinaryTemplar\DisableRestApi\What_Changed;
@@ -133,6 +134,14 @@ class Test_What_Changed extends WP_UnitTestCase {
 		$this->assertGreaterThan( 0, $total );
 		$this->assertSame( array_sum( array_map( 'count', $entries ) ), $total );
 
+		// A later page load: a fresh REST server that hasn't listed its routes yet.
+		$GLOBALS['wp_rest_server'] = null;
+		$fresh                     = What_Changed::to_review();
+		rest_get_server()->get_routes();
+		$this->assertGreaterThan( 0, $fresh );
+		$this->assertSame( What_Changed::to_review(), $fresh, 'Core\'s route options are only filled in by get_routes().' );
+		$total = $fresh;
+
 		$settings                      = Settings::load();
 		$settings['migration']['kept'] = array( 'editor' => array( '/wp/v2/users' ) );
 		update_option( Settings::OPTION, $settings );
@@ -142,5 +151,87 @@ class Test_What_Changed extends WP_UnitTestCase {
 		$frozen['lists'][ Rules_Tab::VISITORS ][] = '/no-longer/v1/here';
 		update_option( What_Changed::OPTION, $frozen );
 		$this->assertSame( $total - 1, What_Changed::to_review(), 'Gone endpoints are left out.' );
+	}
+
+	/**
+	 * Prints the settings page on a tab.
+	 *
+	 * @param string $tab  Tab slug.
+	 * @param array  $args More query args.
+	 * @return string
+	 */
+	private function page( $tab, array $args = array() ) {
+		$_GET             = array( 'tab' => $tab ) + $args;
+		$GLOBALS['title'] = 'Disable REST API Settings'; // Set by wp-admin before a page renders.
+		ob_start();
+		Admin::render();
+		return ob_get_clean();
+	}
+
+	/**
+	 * Clears request data.
+	 */
+	public function tear_down() {
+		$_GET = array();
+		parent::tear_down();
+	}
+
+	/**
+	 * The tab: only while something is left to review, after Rules, with the count; one box per role
+	 * with changes, logged-out visitors first; filters with counts; a quiet line for the rest.
+	 */
+	public function test_tab() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertStringNotContainsString( 'What changed', $this->page( 'overview' ), 'Not on a site that wasn\'t migrated.' );
+
+		$old                    = self::old();
+		$old['roles']['author'] = array(
+			'default_allow' => false,
+			'allow_list'    => array_fill_keys( array_keys( rest_get_server()->get_routes() ), false ),
+		);
+		delete_option( Settings::OPTION );
+		add_option( Settings::OPTION_1X, $old );
+		Settings::load();
+		$left = What_Changed::to_review();
+
+		$html = $this->page( 'changed' );
+		$this->assertMatchesRegularExpression( '/tab=rules"[^>]*>Rules<\/a>\s*<a [^>]*tab=changed"[^>]*class="nav-tab nav-tab-active dra-tab-extra"/', $html, 'After Rules, and current.' );
+		$this->assertStringContainsString( '<span class="dra-count" aria-hidden="true">' . $left . '</span>', $html );
+		$this->assertLessThan( strpos( $html, 'id="dra-changed-editor"' ), strpos( $html, 'id="dra-changed-logged-out"' ), 'Logged-out visitors first.' );
+		$this->assertStringContainsString( 'endpoints that were open in 1.x are now blocked', $html );
+		$this->assertStringContainsString( '0 of ', $html );
+		$this->assertStringContainsString( 'To review <span class="count">(', $html );
+		$this->assertStringContainsString( '<b>Author</b>: nothing changed.', $html, 'Every endpoint was in its snapshot.' );
+		$this->assertStringNotContainsString( 'Administrator', substr( $html, strpos( $html, 'dra-quiet' ) ), 'Settings managers always have full access.' );
+
+		// A filter and page belong to one box only.
+		$settings                      = Settings::load();
+		$settings['migration']['kept'] = array( 'editor' => array( '/wp/v2/users' ) );
+		update_option( Settings::OPTION, $settings );
+		$html = $this->page(
+			'changed',
+			array(
+				'who'  => 'editor',
+				'view' => 'kept',
+			)
+		);
+		preg_match( '/id="dra-changed-editor".*?<\/section>/s', $html, $editor );
+		$this->assertStringContainsString( '<span class="dra-path">/wp/v2/users</span>', $editor[0] );
+		$this->assertSame( 1, substr_count( $editor[0], 'class="dra-path"' ), 'Only the kept one.' );
+		preg_match( '/id="dra-changed-logged-out".*?<\/section>/s', $html, $visitors );
+		$this->assertMatchesRegularExpression( '/class="current" aria-current="page">To review/', $visitors[0], 'The other box keeps its own filter.' );
+
+		// Nothing left: no tab, and asking for it shows Overview.
+		$settings['migration']['kept'] = array_map(
+			function ( $entries ) {
+				return array_keys( $entries );
+			},
+			What_Changed::entries()
+		);
+		update_option( Settings::OPTION, $settings );
+		$this->assertSame( 0, What_Changed::to_review() );
+		$html = $this->page( 'changed' );
+		$this->assertStringNotContainsString( 'tab=changed', $html );
+		$this->assertStringContainsString( 'Who can reach your REST API', $html );
 	}
 }

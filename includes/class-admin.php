@@ -202,9 +202,12 @@ final class Admin {
 	 * @return array
 	 */
 	public static function tabs() {
+		// After a 1.x upgrade, while anything is left to review ("What changed" tab).
+		$changed = What_Changed::to_review() ? array( 'changed' => __( 'What changed', 'disable-json-api' ) ) : array();
 		return array(
-			'overview'  => __( 'Overview', 'disable-json-api' ),
-			'rules'     => __( 'Rules', 'disable-json-api' ),
+			'overview' => __( 'Overview', 'disable-json-api' ),
+			'rules'    => __( 'Rules', 'disable-json-api' ),
+		) + $changed + array(
 			'denied'    => __( 'Denied', 'disable-json-api' ),
 			'telemetry' => __( 'Telemetry', 'disable-json-api' ),
 			'settings'  => __( 'Settings', 'disable-json-api' ),
@@ -296,11 +299,19 @@ final class Admin {
 					$dot = 'telemetry' === $slug && '' === Telemetry::state()
 						? '<span class="dra-dot" aria-hidden="true"></span><span class="screen-reader-text">' . esc_html__( '(not decided yet)', 'disable-json-api' ) . '</span>'
 						: '';
+					// A temporary tab: dashed, with how many are left in a grey badge.
+					$extra = 'changed' === $slug ? ' dra-tab-extra' : '';
+					if ( 'changed' === $slug ) {
+						$left = What_Changed::to_review();
+						$dot  = '<span class="dra-count" aria-hidden="true">' . esc_html( number_format_i18n( $left ) ) . '</span><span class="screen-reader-text">'
+							/* translators: %s: number of endpoints */
+							. esc_html( sprintf( _n( '(%s left to review)', '(%s left to review)', $left, 'disable-json-api' ), number_format_i18n( $left ) ) ) . '</span>';
+					}
 					?>
 					<?php if ( $slug === $current ) : ?>
-						<a href="<?php echo esc_url( self::url( $slug ) ); ?>" class="nav-tab nav-tab-active" aria-current="page"><?php echo esc_html( $label ) . $dot; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $dot is escaped above. ?></a>
+						<a href="<?php echo esc_url( self::url( $slug ) ); ?>" class="nav-tab nav-tab-active<?php echo esc_attr( $extra ); ?>" aria-current="page"><?php echo esc_html( $label ) . $dot; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $dot is escaped above. ?></a>
 					<?php else : ?>
-						<a href="<?php echo esc_url( self::url( $slug ) ); ?>" class="nav-tab"><?php echo esc_html( $label ) . $dot; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $dot is escaped above. ?></a>
+						<a href="<?php echo esc_url( self::url( $slug ) ); ?>" class="nav-tab<?php echo esc_attr( $extra ); ?>"><?php echo esc_html( $label ) . $dot; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $dot is escaped above. ?></a>
 					<?php endif; ?>
 				<?php endforeach; ?>
 			</nav>
@@ -308,6 +319,8 @@ final class Admin {
 				<?php Overview_Tab::render(); ?>
 			<?php elseif ( 'rules' === $current ) : ?>
 				<?php Rules_Tab::render(); ?>
+			<?php elseif ( 'changed' === $current ) : ?>
+				<?php What_Changed_Tab::render(); ?>
 			<?php elseif ( 'denied' === $current ) : ?>
 				<?php Denied_Tab::render(); ?>
 			<?php elseif ( 'telemetry' === $current ) : ?>

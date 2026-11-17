@@ -111,6 +111,7 @@ class Test_Telemetry extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'dra_notice=telemetry-share', $this->choose( 'share' ) );
 
 		$this->assertSame( 'yes', Telemetry::state() );
+		$this->assertArrayHasKey( Telemetry::OPTION, wp_load_alloptions(), 'Autoloaded: read on every request.' );
 		$this->assertNotFalse( wp_next_scheduled( Telemetry::CRON ) );
 		$this->assertCount( 1, $this->sent );
 		list( $url, $args ) = $this->sent[0];

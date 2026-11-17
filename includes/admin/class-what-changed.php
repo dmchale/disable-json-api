@@ -131,10 +131,15 @@ final class What_Changed {
 	 * @return array Who => route pattern => array( namespace, state ).
 	 */
 	public static function entries() {
+		$lists = self::lists();
+		if ( ! $lists ) {
+			return array(); // Without loading the REST server, for every site that wasn't migrated.
+		}
 		$settings = Settings::load();
 		$server   = rest_get_server();
-		$out      = array();
-		foreach ( self::lists() as $who => $routes ) {
+		$server->get_routes(); // Core fills in get_route_options() only while listing the routes.
+		$out = array();
+		foreach ( $lists as $who => $routes ) {
 			foreach ( (array) $routes as $route ) {
 				$options = $server->get_route_options( $route );
 				if ( empty( $options['namespace'] ) ) {

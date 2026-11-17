@@ -1078,6 +1078,81 @@
 	vertical-align: middle;
 }
 
+/* What changed: a temporary tab, dashed, with a grey count. Top and sides only: core's tabs have no
+   bottom border, and dashing all four would bring one back at the browser's default 3px. */
+.dra-wrap .nav-tab.dra-tab-extra {
+	border-top-style: dashed;
+	border-right-style: dashed;
+	border-left-style: dashed;
+}
+
+.dra-wrap .nav-tab.dra-tab-extra:not(.nav-tab-active) {
+	background: #fcf9e8;
+}
+
+.dra-count {
+	display: inline-block;
+	min-width: 18px;
+	height: 18px;
+	margin-left: 6px;
+	padding: 0 5px;
+	box-sizing: border-box;
+	border-radius: 9px;
+	background: #646970;
+	color: #fff;
+	font-size: 11px;
+	line-height: 18px;
+	text-align: center;
+	vertical-align: middle;
+}
+
+.dra-changed {
+	padding: 16px;
+}
+
+.dra-changed h2 {
+	margin: 0 0 6px;
+}
+
+.dra-bullets {
+	margin: 6px 0 0;
+	padding-left: 18px;
+	list-style: disc;
+}
+
+.dra-progress {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+	align-items: center;
+	margin: 12px 0 0;
+}
+
+.dra-progress progress {
+	width: 220px;
+	height: 10px;
+	accent-color: #2271b1;
+}
+
+.dra-changed .dra-views {
+	margin-top: 16px;
+}
+
+.dra-changed-table {
+	min-width: 560px;
+}
+
+.dra-quiet {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	padding: 12px 16px;
+}
+
+.dra-quiet .dashicons {
+	color: #007017;
+}
+
 @media screen and (max-width: 600px) {
 	.dra-sharing {
 		grid-template-columns: minmax(0, 1fr);

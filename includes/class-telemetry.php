@@ -19,7 +19,7 @@ final class Telemetry {
 
 	/**
 	 * Option: array( 'state' => 'yes' or 'no', and while sharing 'install_id', 'since', 'last_sent' ).
-	 * Missing means undecided. Not autoloaded.
+	 * Missing means undecided. Autoloaded: schedule() reads it on every request.
 	 */
 	const OPTION = 'disable_rest_api_telemetry';
 
@@ -77,7 +77,7 @@ final class Telemetry {
 				'since'      => time(),
 				'last_sent'  => null,
 			),
-			false
+			true
 		);
 		self::send();
 		self::schedule();
@@ -88,7 +88,7 @@ final class Telemetry {
 	 * can't be linked to the reports already sent.
 	 */
 	public static function opt_out() {
-		update_option( self::OPTION, array( 'state' => 'no' ), false );
+		update_option( self::OPTION, array( 'state' => 'no' ), true );
 		wp_clear_scheduled_hook( self::CRON );
 	}
 
@@ -139,6 +139,6 @@ final class Telemetry {
 			)
 		);
 		$stored['last_sent'] = time();
-		update_option( self::OPTION, $stored, false );
+		update_option( self::OPTION, $stored, true );
 	}
 }

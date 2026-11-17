@@ -164,7 +164,11 @@ final class Notices {
 	 */
 	private static function render_upgrade( $key, $version ) {
 		$missing = new \stdClass();
+		$to      = Admin::url();
 		if ( isset( Settings::load()['migration'] ) ) {
+			// The What changed tab, which falls back to Overview once nothing is left to review. No route
+			// list is needed for the link, so other admin pages don't load the REST server.
+			$to       = Admin::url( 'changed' );
 			$type     = 'warning';
 			$headline = __( 'Disable REST API 2.0 carried your settings over.', 'disable-json-api' );
 			$message  = __( 'Version 2 blocks endpoints your rules don\'t cover, where version 1 let them through, so something that worked before may be blocked now. Check what that means for your site.', 'disable-json-api' );
@@ -183,7 +187,7 @@ final class Notices {
 
 		self::dismissible(
 			'<p><strong>' . esc_html( $headline ) . '</strong></p><p>' . esc_html( $message ) . '</p>'
-				. '<p><a class="button button-primary" href="' . esc_url( self::dismiss_url( $key, $version, Admin::url() ) ) . '">' . esc_html( $button ) . '</a></p>',
+				. '<p><a class="button button-primary" href="' . esc_url( self::dismiss_url( $key, $version, $to ) ) . '">' . esc_html( $button ) . '</a></p>',
 			$type,
 			$key,
 			$version
