@@ -97,7 +97,7 @@ final class Telemetry_Tab {
 	public static function render_status_line() {
 		$states = array(
 			'yes' => __( 'On', 'disable-json-api' ),
-			'no'  => __( 'Off', 'disable-json-api' ),
+			'no'  => Telemetry::turned_off_by_config() ? __( 'Off (set by this site\'s configuration)', 'disable-json-api' ) : __( 'Off', 'disable-json-api' ),
 			''    => __( 'Not decided yet', 'disable-json-api' ),
 		);
 		?>
@@ -149,7 +149,11 @@ final class Telemetry_Tab {
 							printf( esc_html__( 'You are %s sharing usage data', 'disable-json-api' ), '<span class="dra-not">' . esc_html__( 'not', 'disable-json-api' ) . '</span>' );
 							?>
 						</h2>
-						<p class="dra-desc"><?php esc_html_e( 'Nothing is sent. You can turn sharing on here at any time.', 'disable-json-api' ); ?></p>
+						<?php if ( Telemetry::turned_off_by_config() ) : ?>
+							<p class="dra-desc"><?php esc_html_e( 'Nothing is sent. Sharing has been turned off by this site\'s configuration, so it can\'t be turned on here.', 'disable-json-api' ); ?></p>
+						<?php else : ?>
+							<p class="dra-desc"><?php esc_html_e( 'Nothing is sent. You can turn sharing on here at any time.', 'disable-json-api' ); ?></p>
+						<?php endif; ?>
 					<?php else : ?>
 						<h2 id="dra-share"><?php esc_html_e( 'You\'re not sharing usage data', 'disable-json-api' ); ?></h2>
 						<p class="dra-desc"><?php esc_html_e( 'Nothing is sent unless you turn this on.', 'disable-json-api' ); ?></p>
@@ -159,7 +163,10 @@ final class Telemetry_Tab {
 				if ( 'yes' === $state ) {
 					self::form( array( 'stop' => array( __( 'Stop sharing', 'disable-json-api' ), false ) ) );
 				} elseif ( 'no' === $state ) {
-					self::form( array( 'share' => array( __( 'Share usage data', 'disable-json-api' ), true ) ) );
+					// No button when the site's configuration decides.
+					if ( ! Telemetry::turned_off_by_config() ) {
+						self::form( array( 'share' => array( __( 'Share usage data', 'disable-json-api' ), true ) ) );
+					}
 				} else {
 					self::form(
 						array(

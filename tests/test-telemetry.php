@@ -212,6 +212,37 @@ class Test_Telemetry extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The kill switch: a site that had opted in is switched off as by Stop sharing (install ID
+	 * deleted), nothing asks or sends, and the screens say the configuration decided.
+	 * In its own process, since a constant can't be undefined.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_turned_off_by_config() {
+		$this->choose( 'share' );
+		$this->sent = array();
+		define( 'DISABLE_REST_API_TELEMETRY', false );
+
+		Telemetry::schedule(); // Runs on init.
+		$this->assertSame( array( 'state' => 'no' ), get_option( Telemetry::OPTION ) );
+		$this->assertFalse( wp_next_scheduled( Telemetry::CRON ) );
+
+		Telemetry::opt_in();
+		Telemetry::send();
+		$this->assertSame( array(), $this->sent );
+		$this->assertSame( 'no', Telemetry::state() );
+
+		$telemetry = $this->page( 'telemetry' );
+		$this->assertStringContainsString( 'turned off by this site&#039;s configuration', $telemetry );
+		$this->assertStringNotContainsString( 'Share usage data', $telemetry );
+		$overview = $this->page( 'overview' );
+		$this->assertStringContainsString( 'Off (set by this site&#039;s configuration)', $overview );
+		$this->assertStringNotContainsString( 'Help improve Disable REST API', $overview );
+		$this->assertStringNotContainsString( 'dra-dot', $overview );
+	}
+
+	/**
 	 * The preview shows the same report the sender sends, with the rules as a placeholder.
 	 */
 	public function test_preview_matches_report() {

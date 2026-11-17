@@ -104,6 +104,40 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Every denial fires the action with the request and the error, including the unlogged index;
+	 * an allowed dispatch doesn't.
+	 */
+	public function test_denied_action() {
+		$this->check_all();
+		$settings               = Settings::load();
+		$settings['logged_out'] = array(
+			'default' => false,
+			'routes'  => array( '/wp/v2/posts' => true ),
+		);
+		update_option( Settings::OPTION, $settings );
+		$seen = array();
+		add_action(
+			'disable_rest_api_denied',
+			function ( $request, $error ) use ( &$seen ) {
+				$seen[] = array( $request->get_route(), $error->get_error_code(), $error->get_error_data()['status'] );
+			},
+			10,
+			2
+		);
+
+		$this->get( '/wp/v2/posts' );
+		$this->get( '/wp/v2/users' );
+		$this->get( '/' );
+		$this->assertSame(
+			array(
+				array( '/wp/v2/users', 'rest_cannot_access', 401 ),
+				array( '/', 'rest_cannot_access', 401 ),
+			),
+			$seen
+		);
+	}
+
+	/**
 	 * On a fresh install, logged-out users are denied the user endpoints and nothing else
 	 * (rules model 1, fresh-install default).
 	 */

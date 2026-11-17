@@ -49,8 +49,22 @@ final class Telemetry {
 	 * @return string
 	 */
 	public static function state() {
+		if ( self::turned_off_by_config() ) {
+			return 'no';
+		}
 		$stored = get_option( self::OPTION );
 		return in_array( $stored['state'] ?? '', array( 'yes', 'no' ), true ) ? $stored['state'] : '';
+	}
+
+	/**
+	 * Whether the site's configuration turned sharing off for good, for hosts and agencies:
+	 * `define( 'DISABLE_REST_API_TELEMETRY', false );`, usually in wp-config.php. The site is then
+	 * a "no" that the admin screen can't change.
+	 *
+	 * @return bool
+	 */
+	public static function turned_off_by_config() {
+		return defined( 'DISABLE_REST_API_TELEMETRY' ) && ! DISABLE_REST_API_TELEMETRY;
 	}
 
 	/**
@@ -66,7 +80,7 @@ final class Telemetry {
 	 * Turns sharing on with a new install ID, and sends the first report right away.
 	 */
 	public static function opt_in() {
-		if ( 'yes' === self::state() ) {
+		if ( 'yes' === self::state() || self::turned_off_by_config() ) {
 			return;
 		}
 		update_option(
@@ -96,6 +110,10 @@ final class Telemetry {
 	 * Keeps the weekly send scheduled while sharing, e.g. after the plugin was deactivated and reactivated.
 	 */
 	public static function schedule() {
+		// A site that opted in before the constant was set: the same as Stop sharing, install ID deleted.
+		if ( self::turned_off_by_config() && 'yes' === ( get_option( self::OPTION )['state'] ?? '' ) ) {
+			self::opt_out();
+		}
 		if ( 'yes' === self::state() && ! wp_next_scheduled( self::CRON ) ) {
 			wp_schedule_event( time() + WEEK_IN_SECONDS, 'weekly', self::CRON );
 		}

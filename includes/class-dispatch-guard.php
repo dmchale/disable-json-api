@@ -103,9 +103,18 @@ final class Dispatch_Guard {
 			$request
 		);
 
-		return rest_convert_error_to_response(
-			new \WP_Error( 'rest_cannot_access', $message, array( 'status' => rest_authorization_required_code() ) )
-		);
+		$error = new \WP_Error( 'rest_cannot_access', $message, array( 'status' => rest_authorization_required_code() ) );
+
+		/**
+		 * Fires when the plugin denies a dispatch, including the ones the Denied log leaves out.
+		 * For security plugins and logging: nothing else runs after us on `rest_pre_dispatch`.
+		 *
+		 * @param \WP_REST_Request $request Request being denied.
+		 * @param \WP_Error        $error   The denial sent back.
+		 */
+		do_action( 'disable_rest_api_denied', $request, $error );
+
+		return rest_convert_error_to_response( $error );
 	}
 
 	/**
