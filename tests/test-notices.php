@@ -128,7 +128,7 @@ class Test_Notices extends WP_UnitTestCase {
 		$this->log_in( 'administrator' );
 		$html = $this->render();
 
-		$this->assertStringContainsString( 'couldn&#039;t use its saved settings because they were damaged', $html );
+		$this->assertStringContainsString( 'use its saved settings because they were damaged', $html ); // Not the apostrophe before it: WP 7.2 stopped encoding it.
 		$this->assertStringContainsString( 'in use until ' . wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), 1700000000 ), $html );
 		$this->assertStringContainsString( 'to=' . rawurlencode( Admin::url( 'settings' ) . '#unusable' ), $html, 'Following the link dismisses on the way.' );
 		$this->assertStringContainsString( 'dra-dismiss', $html );
@@ -312,7 +312,10 @@ class Test_Notices extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'running with its default settings', $html );
 		$this->assertStringContainsString( 'notice-info', $html );
 		$this->assertStringContainsString( 'is-dismissible', $html, 'Core\'s × in the corner.' );
-		$this->assertMatchesRegularExpression( '/data-dra-dismiss="[^"]*action=disable_rest_api_dismiss/', $html, 'Kept through wp_kses_post().' );
+		// Kept through wp_kses_post(), and encoded exactly once, as the browser hands it to js/notices.js.
+		$this->assertMatchesRegularExpression( '/data-dra-dismiss="([^"]*)"/', $html );
+		preg_match( '/data-dra-dismiss="([^"]*)"/', $html, $attribute );
+		$this->assertSame( Notices::dismiss_url( $key, Notices::pending()[ $key ] ), esc_html( html_entity_decode( $attribute[1], ENT_QUOTES ) ) );
 		$this->assertStringContainsString( '<p class="hide-if-js"><a class="button-link" href=', $html, 'The link only without JavaScript.' );
 		$version = Notices::pending()[ $key ];
 		$this->assertSame( (string) get_option( Settings::OPTION )['installed'], $version );
@@ -337,11 +340,11 @@ class Test_Notices extends WP_UnitTestCase {
 		// 1.x data that couldn't be carried over.
 		delete_option( Settings::OPTION );
 		update_option( Settings::OPTION_1X, 'damaged' );
-		$this->assertStringContainsString( 'couldn&#039;t carry your old settings over', $this->render() );
+		$this->assertStringContainsString( 't carry your old settings over', $this->render() );
 		delete_option( Settings::OPTION );
 		delete_option( Settings::OPTION_1X );
 		add_option( Settings::OPTION_PRE_16, array( '/wp/v2/posts' ) );
-		$this->assertStringContainsString( 'couldn&#039;t carry your old settings over', $this->render() );
+		$this->assertStringContainsString( 't carry your old settings over', $this->render() );
 
 		// The button dismisses on the way to the settings page, so it stops asking once followed.
 		$version = Notices::pending()[ $key ];
@@ -364,5 +367,39 @@ class Test_Notices extends WP_UnitTestCase {
 		$this->log_in( 'editor' );
 		$this->expectException( WPDieException::class );
 		$this->dismiss( 'unusable-' . get_current_blog_id(), '1' );
+	}
+
+	/**
+	 * Something hooked to dra_allow_rest_api gets a warning on our page naming where it comes from:
+	 * a plugin by its name, anything else by its file. Not on other admin pages, nor for editors.
+	 */
+	public function test_legacy_bypass_notice() {
+		$this->log_in( 'administrator' );
+		$this->assertStringNotContainsString( 'dra_allow_rest_api', $this->render(), 'Nothing hooked.' );
+
+		$dir = WP_PLUGIN_DIR . '/acme-app';
+		wp_mkdir_p( $dir );
+		file_put_contents( "$dir/acme-app.php", "<?php\n/* Plugin Name: Acme App */\nreturn function () { return false; };\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		$acme = require "$dir/acme-app.php";
+		wp_cache_delete( 'plugins', 'plugins' );
+		add_filter( 'dra_allow_rest_api', $acme );
+		add_filter( 'dra_allow_rest_api', '__return_false', 20 );
+		add_filter( 'dra_allow_rest_api', $acme, 30 ); // Listed once.
+
+		try {
+			$html = $this->render();
+		} finally {
+			wp_delete_file( "$dir/acme-app.php" );
+			rmdir( $dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+			wp_cache_delete( 'plugins', 'plugins' );
+		}
+		$this->assertStringContainsString( '<code>dra_allow_rest_api</code> to <code>disable_rest_api_bypass</code>', $html );
+		$this->assertStringContainsString( 'Used by: Acme App (plugin), wp-includes/functions.php</p>', $html );
+
+		unset( $GLOBALS['plugin_page'] );
+		$this->assertStringNotContainsString( 'dra_allow_rest_api', $this->render(), 'Our page only.' );
+		$GLOBALS['plugin_page'] = Admin::SLUG;
+		$this->log_in( 'editor' );
+		$this->assertStringNotContainsString( 'dra_allow_rest_api', $this->render(), 'Only for users who can change these settings.' );
 	}
 }

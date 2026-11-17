@@ -115,6 +115,9 @@ final class Notices {
 		if ( self::lockdown() ) {
 			self::render_lockdown();
 		}
+		if ( Admin::is_page() && current_user_can( Admin::CAPABILITY ) ) {
+			self::render_legacy_bypass();
+		}
 		foreach ( self::shown_here() as $key => $version ) {
 			if ( 0 === strpos( $key, 'upgrade-' ) ) {
 				self::render_upgrade( $key, $version );
@@ -129,6 +132,107 @@ final class Notices {
 				$version
 			);
 		}
+	}
+
+	/**
+	 * Prints a warning while something is hooked to the deprecated `dra_allow_rest_api`, naming what,
+	 * since core's own notice needs WP_DEBUG (back-compat filter surface). Not dismissible:
+	 * it goes once nothing uses the filter.
+	 *
+	 * Shortcut: only sees callbacks added on every page load, not ones added during REST requests only.
+	 * Accepted as rare (decided 2026-11-17); recording them during REST requests would catch those.
+	 */
+	private static function render_legacy_bypass() {
+		$hook = $GLOBALS['wp_filter']['dra_allow_rest_api'] ?? null;
+		if ( ! $hook || ! $hook->has_filters() ) {
+			return;
+		}
+		$sources = array();
+		foreach ( $hook->callbacks as $callbacks ) {
+			foreach ( $callbacks as $callback ) {
+				$sources[] = self::source_of( $callback['function'] );
+			}
+		}
+
+		wp_admin_notice(
+			'<p><strong>' . esc_html__( 'Something on this site uses a filter that Disable REST API 3.0 will remove.', 'disable-json-api' ) . '</strong> '
+				. sprintf(
+					/* translators: 1: old filter name, 2: new filter name */
+					esc_html__( 'It still works for now. Ask its developer to switch from %1$s to %2$s.', 'disable-json-api' ),
+					'<code>dra_allow_rest_api</code>',
+					'<code>disable_rest_api_bypass</code>'
+				)
+				. '</p><p>'
+				/* translators: %s: list of plugins, themes or files */
+				. esc_html( sprintf( __( 'Used by: %s', 'disable-json-api' ), implode( ', ', array_unique( $sources ) ) ) ) . '</p>',
+			array(
+				'type'           => 'warning',
+				'paragraph_wrap' => false,
+			)
+		);
+	}
+
+	/**
+	 * Which plugin, must-use plugin or theme a hooked callback comes from, e.g. "Acme App (plugin)";
+	 * otherwise its file, relative to the WordPress folder.
+	 *
+	 * @param callable $callback The hooked callback.
+	 * @return string
+	 */
+	private static function source_of( $callback ) {
+		try {
+			if ( is_string( $callback ) && false !== strpos( $callback, '::' ) ) {
+				$callback = explode( '::', $callback, 2 );
+			}
+			if ( is_array( $callback ) ) {
+				$reflection = new \ReflectionMethod( $callback[0], $callback[1] );
+			} elseif ( is_object( $callback ) && ! $callback instanceof \Closure ) {
+				$reflection = new \ReflectionMethod( $callback, '__invoke' );
+			} else {
+				$reflection = new \ReflectionFunction( $callback );
+			}
+			$file = $reflection->getFileName();
+		} catch ( \ReflectionException $e ) {
+			$file = false;
+		}
+		if ( ! $file ) {
+			return __( 'unknown code', 'disable-json-api' );
+		}
+		$file = wp_normalize_path( $file );
+
+		// The first folder (or file) below $dir, or null when $file isn't in $dir.
+		$top = function ( $dir ) use ( $file ) {
+			$dir = trailingslashit( wp_normalize_path( $dir ) );
+			return 0 === strpos( $file, $dir ) ? explode( '/', substr( $file, strlen( $dir ) ) )[0] : null;
+		};
+
+		$plugin = $top( WP_PLUGIN_DIR );
+		if ( null !== $plugin ) {
+			if ( ! function_exists( 'get_plugins' ) ) {
+				require_once ABSPATH . 'wp-admin/includes/plugin.php';
+			}
+			foreach ( get_plugins() as $basename => $data ) {
+				if ( $basename === $plugin || 0 === strpos( $basename, $plugin . '/' ) ) {
+					/* translators: %s: plugin name */
+					return sprintf( __( '%s (plugin)', 'disable-json-api' ), $data['Name'] );
+				}
+			}
+		}
+		$mu = $top( WPMU_PLUGIN_DIR );
+		if ( null !== $mu ) {
+			if ( ! function_exists( 'get_mu_plugins' ) ) {
+				require_once ABSPATH . 'wp-admin/includes/plugin.php';
+			}
+			$name = get_mu_plugins()[ $mu ]['Name'] ?? '';
+			/* translators: %s: must-use plugin name or file */
+			return sprintf( __( '%s (must-use plugin)', 'disable-json-api' ), '' !== $name ? $name : $mu );
+		}
+		$theme = $top( get_theme_root() );
+		if ( null !== $theme ) {
+			/* translators: %s: theme name */
+			return sprintf( __( '%s (theme)', 'disable-json-api' ), wp_get_theme( $theme )->get( 'Name' ) );
+		}
+		return str_replace( wp_normalize_path( ABSPATH ), '', $file );
 	}
 
 	/**
@@ -149,7 +253,9 @@ final class Notices {
 				'dismissible'        => true,
 				'paragraph_wrap'     => false,
 				'additional_classes' => array( 'dra-notice' ),
-				'attributes'         => array( 'data-dra-dismiss' => esc_url( $url ) ),
+				// Raw: WordPress encodes attributes itself (esc_attr() before 7.2, the HTML API since), so an
+				// already-escaped URL would come out double-encoded on 7.2 and break the dismissal.
+				'attributes'         => array( 'data-dra-dismiss' => esc_url_raw( wp_specialchars_decode( $url ) ) ),
 			)
 		);
 	}
