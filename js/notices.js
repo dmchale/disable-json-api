@@ -13,24 +13,28 @@
 		}
 	} );
 
+	// Core's × (added by WordPress's own script) only hides the notice; this remembers the dismissal too.
 	document.addEventListener( 'click', function ( event ) {
-		var link = event.target.closest( 'a.dra-dismiss' );
-		if ( ! link || ! window.fetch || ! window.ajaxurl ) {
+		var notice = event.target.closest( '.dra-notice[data-dra-dismiss]' );
+		var url = notice && event.target.closest( '.notice-dismiss' ) && notice.getAttribute( 'data-dra-dismiss' );
+		if ( ! url ) {
 			return;
 		}
-		event.preventDefault();
+		if ( ! window.fetch || ! window.ajaxurl ) {
+			window.location.href = url;
+			return;
+		}
 		window.fetch( window.ajaxurl, {
 			method: 'POST',
 			credentials: 'same-origin',
-			body: new URL( link.href ).searchParams
+			body: new URL( url, window.location.href ).searchParams
 		} ).then( function ( response ) {
 			if ( ! response.ok ) {
 				throw new Error( response.status );
 			}
-			link.closest( '.notice' ).remove();
 		} ).catch( function () {
 			// Fall back to the plain link, which reloads the page.
-			window.location.href = link.href;
+			window.location.href = url;
 		} );
 	} );
 }() );

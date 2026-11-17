@@ -79,12 +79,13 @@ final class Telemetry_Tab {
 			return;
 		}
 		?>
-		<div class="notice notice-info dra-notice">
+		<?php $dismiss = Notices::dismiss_url( self::NOTICE_KEY, '1' ); ?>
+		<div class="notice notice-info is-dismissible dra-notice" data-dra-dismiss="<?php echo esc_url( $dismiss ); ?>">
 			<p><strong><?php esc_html_e( 'Help improve Disable REST API.', 'disable-json-api' ); ?></strong> <?php esc_html_e( 'Would you share how you\'ve set it up? It\'s optional, and the Telemetry tab shows exactly what would be sent.', 'disable-json-api' ); ?></p>
 			<div class="dra-line">
-				<a class="button button-small button-primary" href="<?php echo esc_url( Admin::url( 'telemetry' ) ); ?>"><?php esc_html_e( 'Tell me more', 'disable-json-api' ); ?></a>
+				<a class="button button-small button-primary" href="<?php echo esc_url( Notices::dismiss_url( self::NOTICE_KEY, '1', Admin::url( 'telemetry' ) ) ); ?>"><?php esc_html_e( 'Tell me more', 'disable-json-api' ); ?></a>
 				<?php self::form( array( 'decline' => array( __( 'No thanks', 'disable-json-api' ), false ) ), true ); ?>
-				<a class="button-link" href="<?php echo esc_url( Notices::dismiss_url( self::NOTICE_KEY, '1' ) ); ?>"><?php esc_html_e( 'Dismiss', 'disable-json-api' ); ?></a>
+				<a class="button-link hide-if-js" href="<?php echo esc_url( $dismiss ); ?>"><?php esc_html_e( 'Dismiss', 'disable-json-api' ); ?></a>
 			</div>
 		</div>
 		<?php

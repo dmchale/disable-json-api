@@ -115,6 +115,15 @@ final class Admin {
 	}
 
 	/**
+	 * Whether the current admin page is ours (core sets $plugin_page from `?page=`).
+	 *
+	 * @return bool
+	 */
+	public static function is_page() {
+		return isset( $GLOBALS['plugin_page'] ) && self::SLUG === $GLOBALS['plugin_page'];
+	}
+
+	/**
 	 * Loads the admin stylesheet and script on this page only.
 	 *
 	 * @param string $hook_suffix The current admin page.

@@ -5,6 +5,7 @@
  * @package Disable_REST_API
  */
 
+use BinaryTemplar\DisableRestApi\Admin;
 use BinaryTemplar\DisableRestApi\Notices;
 use BinaryTemplar\DisableRestApi\Settings;
 
@@ -30,6 +31,36 @@ class Test_Notices extends WP_UnitTestCase {
 		);
 		add_option( Settings::OPTION, 'damaged' );
 		add_option( 'disable_rest_api_telemetry', array( 'state' => 'no' ) ); // Keeps the telemetry invitation out of these counts.
+		$GLOBALS['plugin_page'] = Admin::SLUG; // On our page, where every notice shows; test_where_notices_show() covers other pages.
+	}
+
+	/**
+	 * Leaves our page.
+	 */
+	public function tear_down() {
+		unset( $GLOBALS['plugin_page'] );
+		parent::tear_down();
+	}
+
+	/**
+	 * Other admin pages show only lockdown and a 1.x site's upgrade notice; our page shows them all.
+	 */
+	public function test_where_notices_show() {
+		$this->log_in( 'administrator' );
+		unset( $GLOBALS['plugin_page'] );
+		$this->assertSame( '', $this->render(), 'Settings that couldn\'t be used: our page only.' );
+
+		delete_option( Settings::OPTION );
+		delete_option( Settings::OPTION_REVISIONS );
+		Settings::load(); // A fresh install.
+		$this->assertSame( '', $this->render(), 'A fresh install: our page only.' );
+		$GLOBALS['plugin_page'] = Admin::SLUG;
+		$this->assertStringContainsString( 'running with its default settings', $this->render() );
+
+		unset( $GLOBALS['plugin_page'] );
+		delete_option( Settings::OPTION );
+		add_option( Settings::OPTION_1X, array( 'roles' => array( 'none' => array( 'default_allow' => true ) ) ) );
+		$this->assertStringContainsString( 'carried your settings over', $this->render(), 'A 1.x site: every admin page.' );
 	}
 
 	/**
@@ -60,14 +91,18 @@ class Test_Notices extends WP_UnitTestCase {
 	 *
 	 * @param string $key     Notice key.
 	 * @param string $version Version.
+	 * @param string $to      Where the link goes afterwards, if anywhere.
 	 * @return string
 	 * @throws WPDieException When the handler refuses the request.
 	 */
-	private function dismiss( $key, $version ) {
-		$_REQUEST = array(
-			'_wpnonce' => wp_create_nonce( Notices::DISMISS ),
-			'notice'   => $key,
-			'version'  => $version,
+	private function dismiss( $key, $version, $to = '' ) {
+		$_REQUEST = array_filter(
+			array(
+				'_wpnonce' => wp_create_nonce( Notices::DISMISS ),
+				'notice'   => $key,
+				'version'  => $version,
+				'to'       => $to,
+			)
 		);
 		add_filter(
 			'wp_redirect',
@@ -95,7 +130,7 @@ class Test_Notices extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'couldn&#039;t use its saved settings because they were damaged', $html );
 		$this->assertStringContainsString( 'in use until ' . wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), 1700000000 ), $html );
-		$this->assertStringContainsString( 'tab=settings#unusable', $html );
+		$this->assertStringContainsString( 'to=' . rawurlencode( Admin::url( 'settings' ) . '#unusable' ), $html, 'Following the link dismisses on the way.' );
 		$this->assertStringContainsString( 'dra-dismiss', $html );
 
 		$this->log_in( 'editor' );
@@ -261,6 +296,65 @@ class Test_Notices extends WP_UnitTestCase {
 		Settings::load(); // Restores the revision from set_up().
 		$this->reset_lockdown();
 		$this->assertSame( Settings::strict_defaults(), get_option( Settings::OPTION ) );
+	}
+
+	/**
+	 * The post-upgrade notice, worded by how the site started on 2.0, until each admin dismisses it.
+	 */
+	public function test_upgrade_notice() {
+		delete_option( Settings::OPTION );
+		delete_option( Settings::OPTION_REVISIONS );
+		$key = 'upgrade-' . get_current_blog_id();
+
+		// A fresh install.
+		$this->log_in( 'administrator' );
+		$html = $this->render();
+		$this->assertStringContainsString( 'running with its default settings', $html );
+		$this->assertStringContainsString( 'notice-info', $html );
+		$this->assertStringContainsString( 'is-dismissible', $html, 'Core\'s × in the corner.' );
+		$this->assertMatchesRegularExpression( '/data-dra-dismiss="[^"]*action=disable_rest_api_dismiss/', $html, 'Kept through wp_kses_post().' );
+		$this->assertStringContainsString( '<p class="hide-if-js"><a class="button-link" href=', $html, 'The link only without JavaScript.' );
+		$version = Notices::pending()[ $key ];
+		$this->assertSame( (string) get_option( Settings::OPTION )['installed'], $version );
+
+		// 1.x settings carried over.
+		delete_option( Settings::OPTION );
+		add_option(
+			Settings::OPTION_1X,
+			array(
+				'roles' => array(
+					'none' => array(
+						'default_allow' => false,
+						'allow_list'    => array( '/wp/v2/posts' => true ),
+					),
+				),
+			)
+		);
+		$html = $this->render();
+		$this->assertStringContainsString( 'carried your settings over', $html );
+		$this->assertStringContainsString( 'notice-warning', $html );
+
+		// 1.x data that couldn't be carried over.
+		delete_option( Settings::OPTION );
+		update_option( Settings::OPTION_1X, 'damaged' );
+		$this->assertStringContainsString( 'couldn&#039;t carry your old settings over', $this->render() );
+		delete_option( Settings::OPTION );
+		delete_option( Settings::OPTION_1X );
+		add_option( Settings::OPTION_PRE_16, array( '/wp/v2/posts' ) );
+		$this->assertStringContainsString( 'couldn&#039;t carry your old settings over', $this->render() );
+
+		// The button dismisses on the way to the settings page, so it stops asking once followed.
+		$version = Notices::pending()[ $key ];
+		$this->assertStringContainsString( 'to=' . rawurlencode( Admin::url() ) . '&amp;', $this->render() );
+		$this->assertSame( admin_url(), $this->dismiss( $key, 'other', 'http://evil.example/' ), 'Never redirects off-site.' );
+		$this->assertSame( Admin::url(), $this->dismiss( $key, $version, Admin::url() ) );
+
+		// Dismissed by one admin, still shown to another; editors never see it.
+		$this->assertStringNotContainsString( 'old settings', $this->render() );
+		$this->log_in( 'administrator' );
+		$this->assertStringContainsString( 'old settings', $this->render() );
+		$this->log_in( 'editor' );
+		$this->assertSame( '', $this->render() );
 	}
 
 	/**

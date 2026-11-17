@@ -1,6 +1,6 @@
 <?php
 /**
- * Notices: the plugin's notices on every admin page.
+ * Notices: the plugin's notices, on our page and (a few) on every admin page.
  *
  * @package Disable_REST_API
  */
@@ -12,9 +12,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Notices shown on every admin page to users who can change these settings, and their per-user
- * dismissal ("Prominent upgrade warning": a nonce'd link that works without JavaScript,
- * upgraded with admin-ajax; dismissals in user meta, so each admin dismisses for themselves).
+ * Notices for users who can change these settings, and their per-user dismissal
+ * ("Prominent upgrade warning": a nonce'd link that works without JavaScript, upgraded with
+ * admin-ajax; dismissals in user meta, so each admin dismisses for themselves). Only lockdown and a
+ * 1.x site's upgrade notice show on every admin page; the rest only on our page (shown_here()).
  */
 final class Notices {
 
@@ -63,13 +64,18 @@ final class Notices {
 		if ( ! current_user_can( Admin::CAPABILITY ) ) {
 			return array();
 		}
-		Settings::load(); // Finds unusable settings on any admin page, not only after a REST request.
+		$settings = Settings::load(); // Finds unusable settings on any admin page, not only after a REST request.
 
 		$notices  = array();
 		$unusable = Settings::unusable();
 		// Lockdown has its own notice; once it's fixed, the admin knows what happened.
 		if ( $unusable && 'lockdown' !== $unusable['in_use'] ) {
 			$notices[ 'unusable-' . get_current_blog_id() ] = (string) $unusable['at'];
+		}
+		// The post-upgrade notice, for this site's first run of 2.0: its date is the version.
+		$since = $settings['migration']['at'] ?? $settings['installed'] ?? null;
+		if ( is_int( $since ) ) {
+			$notices[ 'upgrade-' . get_current_blog_id() ] = (string) $since;
 		}
 		// The telemetry invitation; only our settings page shows it (Telemetry_Tab::render_invitation()).
 		if ( '' === Telemetry::state() ) {
@@ -88,12 +94,18 @@ final class Notices {
 	}
 
 	/**
-	 * The pending notices shown on every admin page: all but the telemetry invitation.
+	 * The pending notices this admin page shows. Our page shows them all (the telemetry invitation is
+	 * printed by its tab); other admin pages only the upgrade notice of a site carried over from 1.x,
+	 * whose behavior changed without anyone choosing it ("Prominent upgrade warning").
 	 *
 	 * @return array
 	 */
-	private static function everywhere() {
-		return array_diff_key( self::pending(), array( Telemetry_Tab::NOTICE_KEY => '' ) );
+	private static function shown_here() {
+		$pending = array_diff_key( self::pending(), array( Telemetry_Tab::NOTICE_KEY => '' ) );
+		if ( Admin::is_page() ) {
+			return $pending;
+		}
+		return isset( Settings::load()['migration'] ) ? array_intersect_key( $pending, array( 'upgrade-' . get_current_blog_id() => '' ) ) : array();
 	}
 
 	/**
@@ -103,20 +115,79 @@ final class Notices {
 		if ( self::lockdown() ) {
 			self::render_lockdown();
 		}
-		foreach ( self::everywhere() as $key => $version ) {
-			// Only one kind so far: the settings that couldn't be used.
+		foreach ( self::shown_here() as $key => $version ) {
+			if ( 0 === strpos( $key, 'upgrade-' ) ) {
+				self::render_upgrade( $key, $version );
+				continue;
+			}
 			$unusable = Settings::unusable();
-			wp_admin_notice(
+			self::dismissible(
 				'<p><strong>' . esc_html( self::unusable_reason( $unusable ) ) . '</strong> ' . esc_html( self::unusable_in_use( $unusable ) ) . '</p><p>'
-					. self::unusable_kept()
-					. '</p><p><a class="button-link dra-dismiss" href="' . esc_url( self::dismiss_url( $key, $version ) ) . '">' . esc_html__( 'Dismiss', 'disable-json-api' ) . '</a></p>',
-				array(
-					'type'               => 'warning',
-					'paragraph_wrap'     => false,
-					'additional_classes' => array( 'dra-notice' ),
-				)
+					. self::unusable_kept( self::dismiss_url( $key, $version, Admin::url( 'settings' ) . '#unusable' ) ) . '</p>',
+				'warning',
+				$key,
+				$version
 			);
 		}
+	}
+
+	/**
+	 * Prints a notice with core's × in the corner, which js/notices.js makes remember the dismissal.
+	 * Without JavaScript there's no ×, so a Dismiss link shows instead (core's hide-if-js).
+	 *
+	 * @param string $html    The notice's paragraphs, escaped.
+	 * @param string $type    Notice type.
+	 * @param string $key     Notice key.
+	 * @param string $version Version.
+	 */
+	private static function dismissible( $html, $type, $key, $version ) {
+		$url = self::dismiss_url( $key, $version );
+		wp_admin_notice(
+			$html . '<p class="hide-if-js"><a class="button-link" href="' . esc_url( $url ) . '">' . esc_html__( 'Dismiss', 'disable-json-api' ) . '</a></p>',
+			array(
+				'type'               => $type,
+				'dismissible'        => true,
+				'paragraph_wrap'     => false,
+				'additional_classes' => array( 'dra-notice' ),
+				'attributes'         => array( 'data-dra-dismiss' => esc_url( $url ) ),
+			)
+		);
+	}
+
+	/**
+	 * Prints the post-upgrade notice, worded by how this site started on 2.0 ("Prominent
+	 * upgrade warning"): its 1.x settings carried over, 1.x data that couldn't be (7.9, 7.10), or a
+	 * fresh install. Shown until each admin dismisses it, so the automatic migration is never silent.
+	 *
+	 * @param string $key     Notice key.
+	 * @param string $version Version.
+	 */
+	private static function render_upgrade( $key, $version ) {
+		$missing = new \stdClass();
+		if ( isset( Settings::load()['migration'] ) ) {
+			$type     = 'warning';
+			$headline = __( 'Disable REST API 2.0 carried your settings over.', 'disable-json-api' );
+			$message  = __( 'Version 2 blocks endpoints your rules don\'t cover, where version 1 let them through, so something that worked before may be blocked now. Check what that means for your site.', 'disable-json-api' );
+			$button   = __( 'Review what changed', 'disable-json-api' );
+		} elseif ( get_option( Settings::OPTION_1X, $missing ) !== $missing || get_option( Settings::OPTION_PRE_16, $missing ) !== $missing ) {
+			$type     = 'warning';
+			$headline = __( 'Disable REST API couldn\'t carry your old settings over.', 'disable-json-api' );
+			$message  = __( 'They came from a version older than 1.6, or were damaged, so logged-out visitors are now blocked from the whole REST API. Every role keeps full access. Set up the rules your site needs.', 'disable-json-api' );
+			$button   = __( 'Set up your rules', 'disable-json-api' );
+		} else {
+			$type     = 'info';
+			$headline = __( 'Disable REST API is running with its default settings.', 'disable-json-api' );
+			$message  = __( 'Logged-out visitors can reach everything except user accounts, and every role has full access until you manage it.', 'disable-json-api' );
+			$button   = __( 'Review your settings', 'disable-json-api' );
+		}
+
+		self::dismissible(
+			'<p><strong>' . esc_html( $headline ) . '</strong></p><p>' . esc_html( $message ) . '</p>'
+				. '<p><a class="button button-primary" href="' . esc_url( self::dismiss_url( $key, $version, Admin::url() ) ) . '">' . esc_html( $button ) . '</a></p>',
+			$type,
+			$key,
+			$version
+		);
 	}
 
 	/**
@@ -179,11 +250,12 @@ final class Notices {
 	/**
 	 * That nothing was deleted, linking to where the unusable settings are (Settings tab). Escaped HTML.
 	 *
+	 * @param string $href The link, when it should also dismiss its notice; '' links straight there.
 	 * @return string
 	 */
-	private static function unusable_kept() {
+	private static function unusable_kept( $href = '' ) {
 		return esc_html__( 'The saved settings weren\'t deleted.', 'disable-json-api' )
-			. ' <a href="' . esc_url( Admin::url( 'settings' ) . '#unusable' ) . '">' . esc_html__( 'See the settings that couldn\'t be used', 'disable-json-api' ) . '</a>';
+			. ' <a href="' . esc_url( $href ? $href : Admin::url( 'settings' ) . '#unusable' ) . '">' . esc_html__( 'See the settings that couldn\'t be used', 'disable-json-api' ) . '</a>';
 	}
 
 	/**
@@ -210,19 +282,26 @@ final class Notices {
 	}
 
 	/**
-	 * The dismiss link: works as a plain link, and js/notices.js sends it with admin-ajax instead.
+	 * The dismiss link: works as a plain link, and js/notices.js sends it with admin-ajax from the ×.
+	 * With $to it's also the notice's own call to action: following it dismisses, then goes there,
+	 * so the notice doesn't keep asking someone who already went.
 	 *
 	 * @param string $key     Notice key.
 	 * @param string $version Version being dismissed.
+	 * @param string $to      Where to go afterwards; '' goes back.
 	 * @return string
 	 */
-	public static function dismiss_url( $key, $version ) {
+	public static function dismiss_url( $key, $version, $to = '' ) {
 		return wp_nonce_url(
 			add_query_arg(
-				array(
-					'action'  => self::DISMISS,
-					'notice'  => $key,
-					'version' => $version,
+				array_filter(
+					array(
+						'action'  => self::DISMISS,
+						'notice'  => $key,
+						'version' => $version,
+						'to'      => rawurlencode( $to ),
+					),
+					'strlen'
 				),
 				admin_url( 'admin-post.php' )
 			),
@@ -252,15 +331,17 @@ final class Notices {
 		if ( wp_doing_ajax() ) {
 			wp_send_json_success();
 		}
-		wp_safe_redirect( wp_get_referer() ? wp_get_referer() : admin_url() );
+		$to = isset( $_REQUEST['to'] ) ? esc_url_raw( wp_unslash( $_REQUEST['to'] ) ) : '';
+		wp_safe_redirect( $to ? $to : ( wp_get_referer() ? wp_get_referer() : admin_url() ) );
 		exit;
 	}
 
 	/**
-	 * Loads the notices script, on any admin page, only while a notice is showing.
+	 * Loads the notices script, on any admin page, only while a notice is showing there (on our page,
+	 * the telemetry invitation too).
 	 */
 	public static function enqueue() {
-		if ( self::everywhere() || self::lockdown() ) {
+		if ( self::shown_here() || self::lockdown() || ( Admin::is_page() && self::pending() ) ) {
 			wp_enqueue_script( 'disable-rest-api-notices', plugins_url( 'js/notices.js', dirname( __DIR__ ) ), array(), VERSION, array( 'in_footer' => true ) );
 		}
 	}
