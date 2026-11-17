@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+# Real-request checks against the ddev site: what the PHPUnit suite can't do, because it never sends an
+# HTTP request (no REST_REQUEST, no cookies or application passwords, no real batch or _embed).
+# Run inside ddev, after the matrix passes:
+#   ddev exec --dir /var/www/html/wp-content/plugins/disable-json-api bin/smoke-test.sh
+#
+# It changes the site while it runs (rules, test users, a test post, a must-use plugin) and puts it all
+# back on exit, even after a failure: every disable_rest_api_* option is restored exactly as it was.
+
+set -u
+cd "$(dirname "$0")/.." || exit 1
+
+[ "${IS_DDEV_PROJECT:-}" = "true" ] || { echo "Run this inside ddev: it changes the site's database."; exit 1; }
+command -v jq > /dev/null || { echo "jq is missing."; exit 1; }
+
+SITE=$(wp option get home)
+API="$SITE/wp-json"
+TMP=$(mktemp -d)
+MU_DIR=$(wp eval 'echo WPMU_PLUGIN_DIR;')
+MU_FILE="$MU_DIR/dra-smoke-test.php"
+MU_DIR_EXISTED=$([ -d "$MU_DIR" ] && echo 1 || echo 0)
+DENIED_FILE="$TMP/denied.log"
+failed=0
+
+# --- Backup and restore ------------------------------------------------------------------------------
+
+mapfile -t OPTIONS < <(wp option list --search='disable_rest_api_*' --field=option_name)
+for option in "${OPTIONS[@]}"; do
+	wp option get "$option" --format=json > "$TMP/option-$option.json"
+done
+
+restore() {
+	rm -f "$MU_FILE"
+	[ "$MU_DIR_EXISTED" = 1 ] || rmdir "$MU_DIR" 2> /dev/null
+	for option in $(wp option list --search='disable_rest_api_*' --field=option_name); do
+		[ -f "$TMP/option-$option.json" ] || wp option delete "$option" > /dev/null
+	done
+	for option in "${OPTIONS[@]}"; do
+		wp option update "$option" --format=json < "$TMP/option-$option.json" > /dev/null
+	done
+	for login in dra-smoke-sub dra-smoke-ed dra-smoke-admin; do
+		id=$(wp user get "$login" --field=ID 2> /dev/null) && wp user delete "$id" --yes > /dev/null # Their posts go with them.
+	done
+	rm -rf "$TMP"
+}
+trap restore EXIT
+
+# --- Fixtures ----------------------------------------------------------------------------------------
+
+user() { wp user create "$1" "$1@example.test" --role="$2" --porcelain; }
+SUB_ID=$(user dra-smoke-sub subscriber)
+ED_ID=$(user dra-smoke-ed editor)
+ADMIN_ID=$(user dra-smoke-admin administrator)
+SUB_APP="dra-smoke-sub:$(wp user application-password create "$SUB_ID" smoke --porcelain)"
+ADMIN_APP="dra-smoke-admin:$(wp user application-password create "$ADMIN_ID" smoke --porcelain)"
+POST_ID=$(wp post create --post_title='Smoke test' --post_status=publish --post_author="$ADMIN_ID" --porcelain)
+
+# A browser's login cookies for a user, as a curl -b string.
+cookies() {
+	wp eval "\$e = time() + HOUR_IN_SECONDS; echo LOGGED_IN_COOKIE . '=' . rawurlencode( wp_generate_auth_cookie( $1, \$e, 'logged_in' ) ) . '; ' . SECURE_AUTH_COOKIE . '=' . rawurlencode( wp_generate_auth_cookie( $1, \$e, 'secure_auth' ) );"
+}
+SUB_COOKIES=$(cookies "$SUB_ID")
+ED_COOKIES=$(cookies "$ED_ID")
+ADMIN_COOKIES=$(cookies "$ADMIN_ID")
+nonce() { curl -s -b "$1" "$SITE/wp-admin/admin-ajax.php?action=rest-nonce"; }
+
+mkdir -p "$MU_DIR"
+cat > "$MU_FILE" << EOF
+<?php
+/*
+ * Plugin Name: DRA smoke test
+ * Description: Temporary, added by bin/smoke-test.sh. Delete it if it's still here.
+ */
+add_filter( 'dra_allow_rest_api', function () { return isset( \$_SERVER['HTTP_X_LEGACY'] ); } );
+add_filter( 'disable_rest_api_bypass', function ( \$bypass, \$request ) {
+	return \$bypass || ( isset( \$_SERVER['HTTP_X_BYPASS'] ) && '/wp/v2/users' === \$request->get_route() );
+}, 10, 2 );
+add_filter( 'disable_rest_api_error_message', function ( \$message ) {
+	return isset( \$_SERVER['HTTP_X_MSG'] ) ? 'Custom: ' . \$message : \$message;
+} );
+add_action( 'disable_rest_api_denied', function ( \$request, \$error ) {
+	error_log( \$request->get_route() . ' ' . \$error->get_error_code() . "\n", 3, '$DENIED_FILE' );
+}, 10, 2 );
+EOF
+
+# --- Helpers -----------------------------------------------------------------------------------------
+
+# Stores the rules from a PHP expression, e.g. rules 'Settings::defaults()'.
+rules() {
+	wp eval "use BinaryTemplar\\DisableRestApi\\Settings; \$s = $1; update_option( Settings::OPTION, \$s );"
+}
+
+# Sends a request: req [curl options...] METHOD PATH [JSON body]. Sets $STATUS and $BODY.
+req() {
+	local opts=()
+	while [ "${1#-}" != "$1" ]; do opts+=( "$1" "$2" ); shift 2; done
+	local out
+	out=$(curl -s -X "$1" "${opts[@]}" -H 'Content-Type: application/json' ${3:+-d "$3"} -w '\n%{http_code}' "$API$2")
+	STATUS=$(tail -n 1 <<< "$out")
+	BODY=$(sed '$d' <<< "$out")
+}
+
+# check NAME CONDITION...: prints ok or FAIL (with the last response), never stops.
+check() {
+	local name=$1; shift
+	if "$@" > /dev/null 2>&1; then
+		echo "ok    $name"
+	else
+		echo "FAIL  $name"
+		echo "      last response: $STATUS $(head -c 300 <<< "$BODY")"
+		failed=1
+	fi
+}
+status() { [ "$STATUS" = "$1" ]; }
+json() { jq -e "$1" <<< "$BODY"; } # Also fails when the body isn't JSON, e.g. a PHP notice printed into it.
+ours() { status "$1" && json '.code == "rest_cannot_access" and (.message | startswith("DRA: "))'; }
+
+# --- Checks ------------------------------------------------------------------------------------------
+
+wp eval '$p = (array) get_option( "disable_rest_api_preferences" ); $p["denied_log"] = "normal"; update_option( "disable_rest_api_preferences", $p );'
+wp option delete disable_rest_api_denied_log > /dev/null 2>&1
+
+# Logged-out visitors get the posts; the subscriber role is managed and gets posts only.
+rules 'array( "schema" => Settings::SCHEMA,
+	"logged_out" => array( "default" => false, "routes" => array( "/wp/v2/posts" => true, "/wp/v2/posts/(?P<id>[\\d]+)" => true ) ),
+	"roles" => array( "subscriber" => array( "default" => false, "routes" => array( "/wp/v2/posts" => true ) ) ) )'
+
+req GET /wp/v2/posts;                       check "logged out: allowed route 200" status 200
+req GET /wp/v2/users;                       check "logged out: blocked route 401 rest_cannot_access" ours 401
+req GET "/wp/v2/posts/$POST_ID?_embed";     check "_embed: author blocked inside an allowed request" json '[._embedded.author[] | .code == "rest_cannot_access"] | length > 0 and all'
+req POST /batch/v1 '{"requests":[{"method":"POST","path":"/wp/v2/posts","body":{"title":"x"}},{"method":"POST","path":"/wp/v2/users","body":{"username":"x"}}]}'
+check "batch: each item judged on its own" json '.responses[0].body.code != "rest_cannot_access" and .responses[1].body.code == "rest_cannot_access"'
+req GET /acme-payroll/v1/employees;         check "unknown path: same 401, not 404" ours 401
+req GET /;                                  check "index: blocked for a managed default" ours 401
+
+req -u "$SUB_APP" GET /wp/v2/posts;         check "subscriber (app password): allowed 200" status 200
+req -u "$SUB_APP" GET /wp/v2/users/me;      check "subscriber (app password): blocked 403" ours 403
+req -b "$SUB_COOKIES" GET /wp/v2/users/me;  check "cookie without nonce: judged logged out (401)" ours 401
+req -b "$SUB_COOKIES" -H "X-WP-Nonce: $(nonce "$SUB_COOKIES")" GET /wp/v2/users/me
+check "cookie with nonce: judged as subscriber (403)" ours 403
+req -u "$ADMIN_APP" GET /wp/v2/users;       check "administrator: never blocked" status 200
+req -u "$ADMIN_APP" GET /;                  check "administrator: index too" status 200
+
+LOG=$(wp option get disable_rest_api_denied_log --format=json 2> /dev/null || echo '{}')
+log() { jq -e "$1" <<< "$LOG"; }
+check "denied log: _embed entry names its request" log '[.[] | select(.route == "/wp/v2/users/(?P<id>[\\d]+)" and .inside != null)] | length > 0'
+check "denied log: batch entry names /batch/v1" log '[.[] | select(.inside == "/batch/v1")] | length > 0'
+check "denied log: signed-in entry has the role" log '[.[] | select(.roles == ["subscriber"])] | length > 0'
+check "denied log: the index isn't logged" log '[.[] | select(.route == "/")] | length == 0'
+
+# Hooks, through the must-use plugin.
+req GET /wp/v2/users;                       check "hooks: blocked without them" ours 401
+req -H 'X-Legacy: 1' GET /wp/v2/users;      check "dra_allow_rest_api: lets the request through" status 200
+check "dra_allow_rest_api: no deprecation printed into the JSON" json 'type == "array"'
+req -H 'X-Bypass: 1' GET /wp/v2/users;      check "disable_rest_api_bypass: its route through" status 200
+req -H 'X-Bypass: 1' GET /wp/v2/categories; check "disable_rest_api_bypass: other routes still blocked" ours 401
+req -H 'X-Msg: 1' GET /wp/v2/categories;    check "disable_rest_api_error_message: changes the text" json '.message | startswith("Custom: DRA: ")'
+check "disable_rest_api_denied: fires on denial" grep -q '^/wp/v2/categories rest_cannot_access$' "$DENIED_FILE"
+curl -s -b "$ADMIN_COOKIES" -o "$TMP/settings.html" "$SITE/wp-admin/options-general.php?page=disable_rest_api_settings"
+check "settings page: names what uses dra_allow_rest_api" grep -q 'Used by: DRA smoke test (must-use plugin)' "$TMP/settings.html"
+rm -f "$MU_FILE"
+
+# Internal dispatches during a normal page load aren't checked (internal dispatch policy).
+rules 'Settings::defaults() + array( "roles" => array( "editor" => array( "default" => false ) ) )'
+curl -s -b "$ED_COOKIES" -o "$TMP/editor.html" "$SITE/wp-admin/post.php?post=$POST_ID&action=edit"
+check "block editor: preloads for a managed editor with nothing allowed" grep -q 'createPreloadingMiddleware' "$TMP/editor.html"
+check "block editor: no denial in the preloaded data" bash -c "! grep -q rest_cannot_access '$TMP/editor.html'"
+req -b "$ED_COOKIES" -H "X-WP-Nonce: $(nonce "$ED_COOKIES")" GET '/wp/v2/types?context=view'
+check "block editor: the same request over HTTP is blocked" ours 403
+
+# The fresh-install defaults.
+rules 'Settings::defaults()'
+req GET /;                                  check "defaults: index allowed" status 200
+req GET /wp/v2/users;                       check "defaults: user endpoints blocked" ours 401
+req GET /wp/v2/categories;                  check "defaults: everything else allowed" status 200
+
+[ "$failed" = 0 ] && echo "All checks passed." || echo "Some checks failed."
+exit "$failed"

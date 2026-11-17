@@ -339,6 +339,31 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Inside a real REST request the deprecation still fires for debugging tools, but raises no PHP
+	 * error that could be printed into the JSON. In its own process, since REST_REQUEST can't be undefined.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_legacy_bypass_no_php_error_in_rest_response() {
+		$this->setExpectedDeprecated( 'dra_allow_rest_api' );
+		define( 'REST_REQUEST', true );
+		remove_filter( 'deprecated_hook_trigger_error', '__return_false' ); // The test case's own mute, which would hide ours.
+		add_filter( 'dra_allow_rest_api', '__return_true' );
+		$raised = null;
+		add_action(
+			'deprecated_hook_run',
+			function () use ( &$raised ) {
+				$raised = apply_filters( 'deprecated_hook_trigger_error', true );
+			}
+		);
+
+		$this->assertSame( 200, $this->get( '/wp/v2/posts' )->get_status() );
+		$this->assertFalse( $raised );
+		$this->assertFalse( has_filter( 'deprecated_hook_trigger_error' ), 'Muted only while it fires.' );
+	}
+
+	/**
 	 * The deprecation notice fires once per request, not once per dispatch.
 	 */
 	public function test_legacy_bypass_notice_once_per_request() {

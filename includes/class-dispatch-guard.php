@@ -138,7 +138,17 @@ final class Dispatch_Guard {
 		// Once per request, not per dispatch: core's apply_filters_deprecated() would repeat it for every sub-request.
 		if ( ! self::$legacy_bypass_noted ) {
 			self::$legacy_bypass_noted = true;
+			// No PHP error inside a REST response, where a displayed one would break the JSON. Core does the
+			// same for deprecated functions and arguments, but not hooks. `deprecated_hook_run` still fires
+			// for debugging tools, and our settings page shows a notice (Notices::render_legacy_bypass()).
+			$mute = function () {
+				return false;
+			};
+			if ( wp_is_serving_rest_request() ) {
+				add_filter( 'deprecated_hook_trigger_error', $mute );
+			}
 			_deprecated_hook( 'dra_allow_rest_api', '2.0', 'disable_rest_api_bypass', esc_html__( 'It will be removed in version 3.0.', 'disable-json-api' ) );
+			remove_filter( 'deprecated_hook_trigger_error', $mute );
 		}
 
 		return (bool) apply_filters( 'dra_allow_rest_api', false ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- 1.x name, kept for back-compat.
