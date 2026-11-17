@@ -9,6 +9,7 @@ use BinaryTemplar\DisableRestApi\Admin;
 use BinaryTemplar\DisableRestApi\Rules_Tab;
 use BinaryTemplar\DisableRestApi\Settings;
 use BinaryTemplar\DisableRestApi\What_Changed;
+use BinaryTemplar\DisableRestApi\What_Changed_Tab;
 
 /**
  * What changed tests ("What changed" tab).
@@ -233,5 +234,191 @@ class Test_What_Changed extends WP_UnitTestCase {
 		$html = $this->page( 'changed' );
 		$this->assertStringNotContainsString( 'tab=changed', $html );
 		$this->assertStringContainsString( 'Who can reach your REST API', $html );
+	}
+
+	/**
+	 * Sets up a migrated site with the test 1.x option, as an admin.
+	 */
+	private function migrated() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		delete_option( Settings::OPTION );
+		add_option( Settings::OPTION_1X, self::old() );
+		Settings::load();
+		What_Changed::lists();
+	}
+
+	/**
+	 * Runs the action handler and returns where it redirected.
+	 *
+	 * @param array $fields Request fields besides the nonce.
+	 * @return string
+	 * @throws WPDieException When the handler refuses the request.
+	 */
+	private function act( array $fields ) {
+		$_REQUEST = $fields + array( '_wpnonce' => wp_create_nonce( What_Changed_Tab::ACT ) );
+		add_filter(
+			'wp_redirect',
+			function ( $location ) {
+				throw new Exception( $location ); // Stops before the handler's exit.
+			}
+		);
+		try {
+			What_Changed_Tab::handle();
+		} catch ( WPDieException $e ) {
+			throw $e;
+		} catch ( Exception $e ) {
+			return $e->getMessage();
+		} finally {
+			remove_all_filters( 'wp_redirect' );
+		}
+		$this->fail( 'Expected a redirect.' );
+	}
+
+	/**
+	 * Allow again adds an endpoint rule; Keep blocked stores it beside the migration info; Undo takes
+	 * either back. Each is one History version, labelled as from What changed.
+	 */
+	public function test_row_actions() {
+		$this->migrated();
+		$route = '/wp/v2/font-families';
+
+		$to = $this->act(
+			array(
+				'who'   => Rules_Tab::VISITORS,
+				'do'    => 'allow',
+				'route' => $route,
+			)
+		);
+		$this->assertStringContainsString( 'dra_notice=changed-allowed', $to );
+		$this->assertStringContainsString( '#dra-changed-logged-out', $to );
+		$this->assertTrue( Settings::load()['logged_out']['routes'][ $route ] );
+		$this->assertSame( 'changed', Settings::revisions()[0]['source'] );
+		$this->assertSame( 'allowed', What_Changed::entries()[ Rules_Tab::VISITORS ][ $route ][1] );
+
+		$this->act(
+			array(
+				'who'   => Rules_Tab::VISITORS,
+				'do'    => 'undo',
+				'route' => $route,
+			)
+		);
+		$this->assertArrayNotHasKey( $route, Settings::load()['logged_out']['routes'] ?? array() );
+		$this->assertSame( 'review', What_Changed::entries()[ Rules_Tab::VISITORS ][ $route ][1] );
+
+		$this->act(
+			array(
+				'who'   => 'editor',
+				'do'    => 'keep',
+				'route' => '/wp/v2/users',
+			)
+		);
+		$this->assertSame( array( 'editor' => array( '/wp/v2/users' ) ), Settings::load()['migration']['kept'] );
+		$this->assertArrayNotHasKey( 'routes', Settings::load()['roles']['editor'], 'Keeping changes no rule.' );
+		$this->act(
+			array(
+				'who'   => 'editor',
+				'do'    => 'undo',
+				'route' => '/wp/v2/users',
+			)
+		);
+		$this->assertArrayNotHasKey( 'kept', Settings::load()['migration'] );
+		$this->assertSame( 4, count( Settings::revisions() ) );
+	}
+
+	/**
+	 * The bulk actions handle everything still to review for one role, as one version each, and leave
+	 * what was already handled alone. When nothing is left, it's Overview with a message.
+	 */
+	public function test_bulk_and_done() {
+		$this->migrated();
+		$this->act(
+			array(
+				'who'   => 'editor',
+				'do'    => 'keep',
+				'route' => '/wp/v2/users',
+			)
+		);
+		$before = count( Settings::revisions() );
+
+		$this->act(
+			array(
+				'who' => 'editor',
+				'do'  => 'allow_all',
+			)
+		);
+		$rules = Settings::load()['roles']['editor']['routes'];
+		$this->assertArrayNotHasKey( '/wp/v2/users', $rules, 'Already kept, so not allowed.' );
+		$this->assertTrue( $rules['/wp/v2/posts'] );
+		$this->assertSame( $before + 1, count( Settings::revisions() ), 'One version for the whole batch.' );
+
+		$to = $this->act(
+			array(
+				'who' => Rules_Tab::VISITORS,
+				'do'  => 'keep_rest',
+			)
+		);
+		$this->assertSame( 0, What_Changed::to_review() );
+		$this->assertStringContainsString( 'dra_notice=changed-done', $to );
+		$this->assertStringNotContainsString( 'tab=', $to, 'Overview, since the tab is gone.' );
+	}
+
+	/**
+	 * Only admins with a valid nonce, and only endpoints on that role's list.
+	 */
+	public function test_refused() {
+		$this->migrated();
+		$before = Settings::load();
+		try {
+			$this->act(
+				array(
+					'who'   => Rules_Tab::VISITORS,
+					'do'    => 'allow',
+					'route' => '/wp/v2/posts', // In the 1.x snapshot, so not on the list.
+				)
+			);
+			$this->fail( 'An endpoint off the list was allowed.' );
+		} catch ( WPDieException $e ) {
+			$this->assertSame( $before, Settings::load() );
+		}
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->expectException( WPDieException::class );
+		$this->act(
+			array(
+				'who'   => Rules_Tab::VISITORS,
+				'do'    => 'allow',
+				'route' => '/wp/v2/font-families',
+			)
+		);
+	}
+
+	/**
+	 * The tab's buttons: Allow again and Keep blocked on rows to review, Undo on handled ones (only when
+	 * there's an endpoint rule to take back), bulk actions while anything is left, and the message's Undo.
+	 */
+	public function test_buttons() {
+		$this->migrated();
+		$html = $this->page( 'changed' );
+		$this->assertStringContainsString( '>Allow again</button>', $html );
+		$this->assertStringContainsString( '>Keep blocked</button>', $html );
+		$this->assertMatchesRegularExpression( '/>Allow all \d+ again<\/button>/', $html );
+		$this->assertStringContainsString( '>Keep the rest blocked</button>', $html );
+
+		$settings                             = Settings::load();
+		$settings['logged_out']['namespaces'] = array( 'wc' => true ); // A group rule from the Rules tab: nothing to undo here.
+		$settings['logged_out']['routes']     = array( '/wp/v2/font-families' => true );
+		update_option( Settings::OPTION, $settings );
+		$html = $this->page(
+			'changed',
+			array(
+				'who'        => Rules_Tab::VISITORS,
+				'view'       => 'allowed',
+				'route'      => '/wp/v2/font-families',
+				'dra_notice' => 'changed-allowed',
+			)
+		);
+		preg_match( '/id="dra-changed-logged-out".*?<\/section>/s', $html, $box );
+		$this->assertSame( 1, substr_count( $box[0], '>Undo</button>' ) );
+		$this->assertMatchesRegularExpression( '/Allowed again\. <a href="[^"]*do=undo[^"]*">Undo<\/a>/', $html );
 	}
 }

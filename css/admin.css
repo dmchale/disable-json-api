@@ -1134,8 +1134,32 @@
 	accent-color: #2271b1;
 }
 
+.dra-bulk {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+	align-items: center;
+	margin: 14px 0 0;
+	padding-top: 14px;
+	border-top: 1px solid #f0f0f1;
+}
+
 .dra-changed .dra-views {
 	margin-top: 16px;
+}
+
+.dra-changed-table .dra-num {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.dra-changed-table td.dra-acts {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.dra-changed-table td.dra-acts .dra-inline + .dra-inline {
+	margin-left: 6px;
 }
 
 .dra-changed-table {
