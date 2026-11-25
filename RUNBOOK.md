@@ -45,7 +45,7 @@ Switch the ddev site to the new version (`ddev wp core update --version=<version
 ddev exec --dir $D bin/smoke-test.sh
 ```
 
-It sends real HTTP requests (logged out, application passwords, cookies with and without a nonce, batch, `_embed`, the block editor) and checks every filter and the denial action through a temporary must-use plugin. It puts the site back as it was when it exits, even after a failure. Any FAIL line needs a look.
+It sends real HTTP requests (logged out, application passwords, cookies with and without a nonce, batch, `_embed`, the block editor) and checks every filter and the denial action through a temporary must-use plugin. It puts the site back as it was when it exits, even after a failure. Then it runs the same checks on a subsite of a throwaway multisite network on the same WordPress version, plus checks of its own (rules stay per site; a super admin who isn't a member of the site is never blocked), and deletes the network afterwards. Any FAIL line needs a look.
 
 Then the real 1.8 → 2.x upgrade, on a throwaway single site and a two-site network with the same WordPress version (both update paths: Update now on the Plugins page, and a background auto-update):
 

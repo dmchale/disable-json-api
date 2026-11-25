@@ -6,6 +6,10 @@
 #
 # It changes the site while it runs (rules, test users, a test post, a must-use plugin) and puts it all
 # back on exit, even after a failure: every disable_rest_api_* option is restored exactly as it was.
+#
+# Then it runs the same checks on multisite: site 2 of a throwaway two-site network at /dra-smoke-network
+# (database dra_smoke_network) with this working tree (minus .distignore) network-activated, plus checks
+# of its own. The network is deleted on exit, even after a failure.
 
 set -u
 cd "$(dirname "$0")/.." || exit 1
@@ -13,8 +17,55 @@ cd "$(dirname "$0")/.." || exit 1
 [ "${IS_DDEV_PROJECT:-}" = "true" ] || { echo "Run this inside ddev: it changes the site's database."; exit 1; }
 command -v jq > /dev/null || { echo "jq is missing."; exit 1; }
 
-SITE=$(wp option get home)
-API="$SITE/wp-json"
+# --- The two runs: this script calls itself once per site ----------------------------------------------
+
+NET=/var/www/html/dra-smoke-network
+NET_DB=dra_smoke_network
+
+if [ -z "${SMOKE_RUN:-}" ]; then
+	net_cleanup() {
+		mysql -uroot -proot -h db -e "DROP DATABASE IF EXISTS $NET_DB"
+		rm -rf "$NET"
+	}
+	trap net_cleanup EXIT
+	net_cleanup 2> /dev/null # Leftovers from a run that was killed.
+	status=0
+
+	echo "== Single site: the ddev site"
+	SMOKE_RUN=single "$0" || status=1
+
+	echo "== Multisite: site 2 of a throwaway network"
+	NET_URL="$(wp option get home)/dra-smoke-network"
+	nw() { wp --path="$NET" "$@"; }
+	mysql -uroot -proot -h db -e "CREATE DATABASE $NET_DB" || exit 1
+	mkdir -p "$NET"
+	nw core download --version="$(wp core version)" --quiet || exit 1
+	nw config create --dbname="$NET_DB" --dbuser=root --dbpass=root --dbhost=db --quiet || exit 1
+	nw core multisite-install --url="$NET_URL" --base=/dra-smoke-network/ --title='Smoke test network' --admin_user=admin --admin_password=admin --admin_email=admin@example.test --skip-email --quiet || exit 1
+	nw site create --slug=site2 --title='Site 2' --quiet
+	nw eval 'remove_user_from_blog( 1, 2 );' # WordPress makes the creator site 2's administrator.
+	# The ddev site's web server has no multisite rewrites, so site 2's front end and admin get files of
+	# their own that hand the request to WordPress with site 2's path intact. Pretty permalinks can't
+	# reach site 2 either, so its REST requests use ?rest_route=.
+	mkdir -p "$NET/site2"
+	echo '<?php require dirname( __DIR__ ) . "/index.php";' > "$NET/site2/index.php"
+	ln -s ../wp-admin "$NET/site2/wp-admin"
+	rsync -a --exclude-from=.distignore ./ "$NET/wp-content/plugins/disable-json-api/"
+	nw plugin activate disable-json-api --network --quiet || exit 1
+	SMOKE_RUN=network SMOKE_NETWORK="$NET" SMOKE_SITE="$NET_URL/site2" SMOKE_MAIN="$NET_URL" "$0" || status=1
+
+	[ "$status" = 0 ] && echo "All checks passed." || echo "Some checks failed."
+	exit "$status"
+fi
+
+if [ "$SMOKE_RUN" = network ]; then
+	wp() { command wp --path="$SMOKE_NETWORK" --url="$SMOKE_SITE/" "$@"; }
+	SITE=$SMOKE_SITE
+	API=
+else
+	SITE=$(wp option get home)
+	API="$SITE/wp-json"
+fi
 TMP=$(mktemp -d)
 MU_DIR=$(wp eval 'echo WPMU_PLUGIN_DIR;')
 MU_FILE="$MU_DIR/dra-smoke-test.php"
@@ -38,21 +89,23 @@ restore() {
 	for option in "${OPTIONS[@]}"; do
 		wp option update "$option" --format=json < "$TMP/option-$option.json" > /dev/null
 	done
-	for login in dra-smoke-sub dra-smoke-ed dra-smoke-admin; do
+	for login in drasmokesub drasmokeed drasmokeadmin; do
 		id=$(wp user get "$login" --field=ID 2> /dev/null) && wp user delete "$id" --yes > /dev/null # Their posts go with them.
 	done
+	[ -n "${POST_ID:-}" ] && wp post delete "$POST_ID" --force > /dev/null 2>&1 # In case its author was never created.
 	rm -rf "$TMP"
 }
 trap restore EXIT
 
 # --- Fixtures ----------------------------------------------------------------------------------------
 
+# Logins are lowercase letters only: multisite accepts nothing else.
 user() { wp user create "$1" "$1@example.test" --role="$2" --porcelain; }
-SUB_ID=$(user dra-smoke-sub subscriber)
-ED_ID=$(user dra-smoke-ed editor)
-ADMIN_ID=$(user dra-smoke-admin administrator)
-SUB_APP="dra-smoke-sub:$(wp user application-password create "$SUB_ID" smoke --porcelain)"
-ADMIN_APP="dra-smoke-admin:$(wp user application-password create "$ADMIN_ID" smoke --porcelain)"
+SUB_ID=$(user drasmokesub subscriber)
+ED_ID=$(user drasmokeed editor)
+ADMIN_ID=$(user drasmokeadmin administrator)
+SUB_APP="drasmokesub:$(wp user application-password create "$SUB_ID" smoke --porcelain)"
+ADMIN_APP="drasmokeadmin:$(wp user application-password create "$ADMIN_ID" smoke --porcelain)"
 POST_ID=$(wp post create --post_title='Smoke test' --post_status=publish --post_author="$ADMIN_ID" --porcelain)
 
 # A browser's login cookies for a user, as a curl -b string.
@@ -95,7 +148,9 @@ req() {
 	local opts=()
 	while [ "${1#-}" != "$1" ]; do opts+=( "$1" "$2" ); shift 2; done
 	local out
-	out=$(curl -s -X "$1" "${opts[@]}" -H 'Content-Type: application/json' ${3:+-d "$3"} -w '\n%{http_code}' "$API$2")
+	local url="$API$2"
+	[ -z "$API" ] && url="$SITE/?rest_route=${2/\?/\&}" # \& because bash 5.2 reads a bare & as "the match".
+	out=$(curl -s -X "$1" "${opts[@]}" -H 'Content-Type: application/json' ${3:+-d "$3"} -w '\n%{http_code}' "$url")
 	STATUS=$(tail -n 1 <<< "$out")
 	BODY=$(sed '$d' <<< "$out")
 }
@@ -176,5 +231,18 @@ req GET /;                                  check "defaults: index allowed" stat
 req GET /wp/v2/users;                       check "defaults: user endpoints blocked" ours 401
 req GET /wp/v2/categories;                  check "defaults: everything else allowed" status 200
 
-[ "$failed" = 0 ] && echo "All checks passed." || echo "Some checks failed."
+if [ "$SMOKE_RUN" = network ]; then
+	rules 'array( "schema" => Settings::SCHEMA, "logged_out" => array( "default" => false ) )'
+	req GET /wp/v2/categories;              check "network: site 2's rules block logged-out visitors on site 2" ours 401
+	main=$(curl -s -o /dev/null -w '%{http_code}' "$SMOKE_MAIN/?rest_route=/wp/v2/categories")
+	check "network: site 2's rules don't reach site 1 (still on defaults)" [ "$main" = 200 ]
+	# The network's super admin (user 1) has no role on site 2.
+	SUPER_COOKIES=$(cookies 1)
+	req -b "$SUPER_COOKIES" -H "X-WP-Nonce: $(nonce "$SUPER_COOKIES")" GET /wp/v2/users
+	check "network: a super admin who isn't a member of site 2 is never blocked" status 200
+	members=$(wp user list --field=ID)
+	check "network: ...and isn't a member (so this tests the super admin rule)" bash -c "! grep -qx 1 <<< '$members'"
+fi
+
+[ "$failed" = 0 ] && echo "Run passed." || echo "Run failed."
 exit "$failed"
