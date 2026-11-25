@@ -271,9 +271,15 @@ final class Notices {
 	private static function render_upgrade( $key, $version ) {
 		$missing = new \stdClass();
 		$to      = Admin::url();
-		if ( isset( Settings::load()['migration'] ) ) {
-			// The What changed tab, which falls back to Overview once nothing is left to review. No route
-			// list is needed for the link, so other admin pages don't load the REST server.
+		// Freezes the What changed list on the first admin page after the upgrade: the REST server loads
+		// once for that, and later pages read the stored list.
+		if ( isset( Settings::load()['migration'] ) && ! What_Changed::lists() ) {
+			$type     = 'info';
+			$headline = __( 'Disable REST API 2.0 carried your settings over.', 'disable-json-api' );
+			$message  = __( 'Your rules already covered every endpoint on this site, so nothing was changed in the upgrade.', 'disable-json-api' );
+			$button   = __( 'Review your settings', 'disable-json-api' );
+		} elseif ( isset( Settings::load()['migration'] ) ) {
+			// The What changed tab, which falls back to Overview once nothing is left to review.
 			$to       = Admin::url( 'changed' );
 			$type     = 'warning';
 			$headline = __( 'Disable REST API 2.0 carried your settings over.', 'disable-json-api' );

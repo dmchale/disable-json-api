@@ -47,6 +47,12 @@ ddev exec --dir $D bin/smoke-test.sh
 
 It sends real HTTP requests (logged out, application passwords, cookies with and without a nonce, batch, `_embed`, the block editor) and checks every filter and the denial action through a temporary must-use plugin. It puts the site back as it was when it exits, even after a failure. Any FAIL line needs a look.
 
+Then the real 1.8 → 2.x upgrade, on a throwaway site with the same WordPress version (both update paths: Plugins › Update now, and a background auto-update):
+
+```bash
+ddev exec --dir $D bin/upgrade-test.sh
+```
+
 ## 4. Look at the admin screens
 
 Open every tab of Settings › Disable REST API on the new version: admin CSS changes can break layouts that tests can't see. Dismiss a notice with the × (JavaScript) and with the Dismiss link (no JavaScript).

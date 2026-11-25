@@ -299,6 +299,42 @@ class Test_Notices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A 1.x site whose last save already saw every endpoint the site has: nothing to review, so the
+	 * notice says so and leads to the settings instead of What changed. Works out the list on the
+	 * first admin page, wherever that is.
+	 */
+	public function test_upgrade_notice_nothing_changed() {
+		delete_option( Settings::OPTION );
+		delete_option( Settings::OPTION_REVISIONS );
+		$this->log_in( 'administrator' );
+		unset( $GLOBALS['plugin_page'] ); // The Dashboard, say.
+
+		$allow_list = array();
+		foreach ( array_keys( rest_get_server()->get_routes() ) as $route ) {
+			$allow_list[ esc_html( $route ) ] = false; // 1.x stored every route it saw, encoded.
+		}
+		add_option(
+			Settings::OPTION_1X,
+			array(
+				'roles' => array(
+					'none' => array(
+						'default_allow' => false,
+						'allow_list'    => $allow_list,
+					),
+				),
+			)
+		);
+
+		$html = $this->render();
+		$this->assertStringContainsString( 'carried your settings over', $html );
+		$this->assertStringContainsString( 'nothing was changed in the upgrade', $html );
+		$this->assertStringContainsString( 'notice-info', $html );
+		$this->assertStringContainsString( 'to=' . rawurlencode( Admin::url() ) . '&amp;', $html );
+		$this->assertStringContainsString( 'Review your settings', $html );
+		$this->assertSame( array(), get_option( 'disable_rest_api_changed' )['lists'], 'Frozen, so later pages read it.' );
+	}
+
+	/**
 	 * The post-upgrade notice, worded by how the site started on 2.0, until each admin dismisses it.
 	 */
 	public function test_upgrade_notice() {
