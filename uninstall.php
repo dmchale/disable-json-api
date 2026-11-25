@@ -11,7 +11,7 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
 
-$disable_rest_api_options = array( 'disable_rest_api_rules', 'disable_rest_api_rules_unusable', 'disable_rest_api_rules_revisions', 'disable_rest_api_preferences', 'disable_rest_api_denied_log', 'disable_rest_api_denied_ignored', 'disable_rest_api_telemetry', 'disable_rest_api_changed', 'disable_rest_api_options', 'DRA_route_whitelist' );
+$disable_rest_api_options = array( 'disable_rest_api_rules', 'disable_rest_api_rules_unusable', 'disable_rest_api_rules_revisions', 'disable_rest_api_preferences', 'disable_rest_api_denied_log', 'disable_rest_api_denied_ignored', 'disable_rest_api_telemetry', 'disable_rest_api_changed', 'disable_rest_api_routes', 'disable_rest_api_options', 'DRA_route_whitelist' );
 
 /**
  * Deletes the current site's options, and any import an admin uploaded but hadn't confirmed yet

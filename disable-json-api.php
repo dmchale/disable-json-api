@@ -41,8 +41,10 @@ require_once __DIR__ . '/includes/class-preferences.php';
 require_once __DIR__ . '/includes/class-denied-log.php';
 require_once __DIR__ . '/includes/class-dispatch-guard.php';
 require_once __DIR__ . '/includes/class-telemetry.php';
+require_once __DIR__ . '/includes/class-route-catalog.php';
 
 Dispatch_Guard::register();
+Route_Catalog::register();
 Telemetry::register();
 
 if ( is_admin() ) {
