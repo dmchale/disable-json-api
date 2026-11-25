@@ -79,4 +79,4 @@ Open every tab of Settings › Disable REST API on the new version: admin CSS ch
 
 - Only "Tested up to" changed: update `readme.txt` in SVN trunk and the current tag, no new version needed.
 - Code changed: a normal release, with the `Version:` header and the `VERSION` constant matching, `Stable tag` updated, and a changelog entry.
-- Either way, the test matrix, the smoke test and the upgrade test all pass first. They also run before every push to GitHub (the maintainer's clone enforces this with a local pre-push hook).
+- Either way, the test matrix and the smoke, WooCommerce and upgrade tests all pass first. They also run before every push to GitHub (the maintainer's clone enforces this with a local pre-push hook).
