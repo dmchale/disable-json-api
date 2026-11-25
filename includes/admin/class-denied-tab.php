@@ -138,7 +138,6 @@ final class Denied_Tab {
 		self::$view = isset( $_GET['view'] ) && 'ignored' === $_GET['view'] ? 'ignored' : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 
-		rest_get_server()->get_routes(); // Fills in the route options the rules check and "View in Rules" links read.
 		$stored = Denied_Log::entries();
 		// Entries the rules allow now are left out silently: whatever blocked them is fixed.
 		$all         = Denied_Log::still_blocked( Settings::load() );
@@ -396,13 +395,13 @@ final class Denied_Tab {
 		);
 
 		// Only for an endpoint the Rules tab shows: one the site still has, in a namespace.
-		$options = null === $route ? null : rest_get_server()->get_route_options( $route );
-		if ( ! empty( $options['namespace'] ) ) {
+		$route_namespace = Route_Catalog::route_namespace( $route );
+		if ( '' !== (string) $route_namespace ) {
 			$reasons = is_array( $entry['reasons'] ?? null ) ? $entry['reasons'] : array();
 			$url     = add_query_arg(
 				array(
 					'role'     => rawurlencode( (string) ( array_key_first( $reasons ) ?? Rules_Tab::VISITORS ) ),
-					'group'    => rawurlencode( (string) $options['namespace'] ),
+					'group'    => rawurlencode( (string) $route_namespace ),
 					'endpoint' => rawurlencode( $route ),
 				),
 				Admin::url( 'rules' )

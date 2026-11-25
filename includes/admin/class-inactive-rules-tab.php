@@ -51,15 +51,16 @@ final class Inactive_Rules_Tab {
 	 *
 	 * @return array[] Each: who, level ('routes', 'prefixes' or 'namespaces'), key, allows (bool),
 	 *                 group (namespace, guessed from the path when it's gone; '' for `/`), group_exists, risky.
+	 *                 None until the endpoint list is current: a rule is only called inactive when a
+	 *                 complete list shows its endpoints are gone.
 	 */
 	public static function rules() {
-		$settings = Settings::load();
-		$server   = rest_get_server();
-		$routes   = array();
-		foreach ( array_keys( $server->get_routes() ) as $route ) { // Also fills in get_route_options().
-			$routes[ (string) $route ] = (string) ( $server->get_route_options( $route )['namespace'] ?? '' );
+		if ( ! Route_Catalog::is_complete() ) {
+			return array();
 		}
-		$groups = array_flip( array_filter( $routes, 'strlen' ) );
+		$settings = Settings::load();
+		$routes   = Route_Catalog::routes();
+		$groups   = array_flip( array_filter( $routes, 'strlen' ) );
 
 		$who = array();
 		if ( is_array( $settings['logged_out'] ?? null ) ) {

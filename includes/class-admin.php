@@ -137,6 +137,7 @@ final class Admin {
 		wp_enqueue_style( 'disable-rest-api-admin', plugins_url( 'css/admin.css', __DIR__ ), array(), VERSION );
 		wp_enqueue_script( 'disable-rest-api-admin', plugins_url( 'js/admin.js', __DIR__ ), array( 'wp-i18n' ), VERSION, array( 'in_footer' => true ) );
 		wp_set_script_translations( 'disable-rest-api-admin', 'disable-json-api' );
+		Route_Catalog::enqueue_refresh( true );
 	}
 
 	/**
@@ -329,6 +330,12 @@ final class Admin {
 					<?php endif; ?>
 				<?php endforeach; ?>
 			</nav>
+			<?php if ( ! Route_Catalog::is_complete() ) : ?>
+				<?php // Hidden while js/routes.js refreshes the list; shown without JavaScript, or when that fails. ?>
+				<div class="notice notice-warning inline dra-routes-incomplete">
+					<p><?php esc_html_e( 'This page may be missing some endpoints. Some plugins only add their endpoints when the REST API itself is asked, and the REST API couldn\'t be reached from this page to get the full list (another plugin or a firewall may be blocking it). Until it can, Inactive rules and What changed wait for the full list.', 'disable-json-api' ); ?></p>
+				</div>
+			<?php endif; ?>
 			<?php if ( 'overview' === $current ) : ?>
 				<?php Overview_Tab::render(); ?>
 			<?php elseif ( 'rules' === $current ) : ?>

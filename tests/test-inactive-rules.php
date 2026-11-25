@@ -7,6 +7,7 @@
 
 use BinaryTemplar\DisableRestApi\Admin;
 use BinaryTemplar\DisableRestApi\Inactive_Rules_Tab;
+use BinaryTemplar\DisableRestApi\Route_Catalog;
 use BinaryTemplar\DisableRestApi\Rules_Tab;
 use BinaryTemplar\DisableRestApi\Settings;
 
@@ -20,6 +21,7 @@ class Test_Inactive_Rules extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
+		Route_Catalog::capture( rest_get_server() ); // A current endpoint list, as the settings page's refresh leaves it.
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$settings               = Settings::defaults();
 		$settings['logged_out'] = array(

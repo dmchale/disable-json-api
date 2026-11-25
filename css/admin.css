@@ -461,6 +461,11 @@
 	display: none;
 }
 
+/* Hidden while js/routes.js refreshes the endpoint list (WordPress swaps no-js for js on <body>). */
+.js .dra-routes-incomplete:not(.is-failed) {
+	display: none;
+}
+
 .dra-unsaved {
 	margin-inline-start: 6px;
 	padding: 0 5px;

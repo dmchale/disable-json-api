@@ -241,12 +241,10 @@ final class Rules_Tab {
 	 * @return array Namespace => route patterns.
 	 */
 	private static function groups() {
-		$server = rest_get_server();
 		$groups = array();
-		foreach ( array_keys( $server->get_routes() ) as $route ) {
-			$options = $server->get_route_options( $route );
-			if ( ! empty( $options['namespace'] ) ) {
-				$groups[ (string) $options['namespace'] ][] = (string) $route;
+		foreach ( Route_Catalog::routes() as $route => $route_namespace ) {
+			if ( '' !== $route_namespace ) {
+				$groups[ $route_namespace ][] = (string) $route;
 			}
 		}
 		uksort(
@@ -314,6 +312,18 @@ final class Rules_Tab {
 		</form>
 		<div class="dra-box dra-top">
 			<?php self::render_chooser( $options, $role ); ?>
+			<?php $at = Route_Catalog::captured_at(); ?>
+			<p class="dra-desc dra-routes-as-of">
+				<?php
+				echo esc_html(
+					null === $at
+						? __( 'This site\'s full endpoint list hasn\'t been read yet.', 'disable-json-api' )
+						/* translators: %s: how long ago, e.g. "3 hours" */
+						: sprintf( __( 'Endpoint list read from the REST API %s ago.', 'disable-json-api' ), human_time_diff( $at ) )
+				);
+				?>
+				<button type="button" class="button-link" data-dra-routes-refresh><?php esc_html_e( 'Refresh the list', 'disable-json-api' ); ?></button>
+			</p>
 		</div>
 		<?php
 		if ( '' === $role ) {

@@ -7,6 +7,7 @@
 
 use BinaryTemplar\DisableRestApi\Admin;
 use BinaryTemplar\DisableRestApi\Preferences;
+use BinaryTemplar\DisableRestApi\Route_Catalog;
 use BinaryTemplar\DisableRestApi\Rules_Tab;
 use BinaryTemplar\DisableRestApi\Settings;
 use BinaryTemplar\DisableRestApi\What_Changed;
@@ -16,6 +17,14 @@ use BinaryTemplar\DisableRestApi\What_Changed_Tab;
  * What changed tests ("What changed" tab).
  */
 class Test_What_Changed extends WP_UnitTestCase {
+
+	/**
+	 * A current endpoint list, as the settings page's refresh leaves it (Route_Catalog).
+	 */
+	public function set_up() {
+		parent::set_up();
+		Route_Catalog::capture( rest_get_server() );
+	}
 
 	/**
 	 * A 1.x option: logged-out visitors managed with posts allowed and users denied at the last save,

@@ -7,6 +7,7 @@
 
 use BinaryTemplar\DisableRestApi\Admin;
 use BinaryTemplar\DisableRestApi\Notices;
+use BinaryTemplar\DisableRestApi\Route_Catalog;
 use BinaryTemplar\DisableRestApi\Settings;
 
 /**
@@ -300,8 +301,9 @@ class Test_Notices extends WP_UnitTestCase {
 
 	/**
 	 * A 1.x site whose last save already saw every endpoint the site has: nothing to review, so the
-	 * notice says so and leads to the settings instead of What changed. Works out the list on the
-	 * first admin page, wherever that is.
+	 * notice says so and leads to the settings instead of What changed. Until the full endpoint list
+	 * has been read (Route_Catalog), the notice can't know: it shows the general wording and loads the
+	 * script that reads the list.
 	 */
 	public function test_upgrade_notice_nothing_changed() {
 		delete_option( Settings::OPTION );
@@ -325,6 +327,12 @@ class Test_Notices extends WP_UnitTestCase {
 			)
 		);
 
+		$html = $this->render();
+		$this->assertStringContainsString( 'Review what changed', $html, 'Before the endpoint list is read.' );
+		$this->assertFalse( get_option( 'disable_rest_api_changed' ), 'Not frozen from an incomplete list.' );
+		$this->assertTrue( wp_script_is( 'disable-rest-api-routes' ), 'Reads the list in the background.' );
+
+		Route_Catalog::capture( rest_get_server() ); // What that background request leaves behind.
 		$html = $this->render();
 		$this->assertStringContainsString( 'carried your settings over', $html );
 		$this->assertStringContainsString( 'nothing was changed in the upgrade', $html );

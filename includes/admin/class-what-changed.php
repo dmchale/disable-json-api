@@ -64,10 +64,11 @@ final class What_Changed {
 	}
 
 	/**
-	 * The frozen list, worked out and stored on the first call after a 1.x migration. Needs the REST
-	 * routes, so only call it on our settings page. Nothing for a site that wasn't migrated.
+	 * The frozen list, worked out and stored on the first call after a 1.x migration once the endpoint
+	 * list is current (Route_Catalog): an admin page alone misses endpoints some plugins register only
+	 * during REST requests. Nothing for a site that wasn't migrated.
 	 *
-	 * @return array Who => route patterns.
+	 * @return array|null Who => route patterns; null while it can't be worked out yet.
 	 */
 	public static function lists() {
 		if ( ! isset( Settings::load()['migration'] ) ) {
@@ -77,14 +78,12 @@ final class What_Changed {
 		if ( is_array( $frozen['lists'] ?? null ) ) {
 			return $frozen['lists'];
 		}
-
-		$server = rest_get_server();
-		$routes = array();
-		foreach ( array_keys( $server->get_routes() ) as $route ) {
-			$routes[ (string) $route ] = (string) ( $server->get_route_options( $route )['namespace'] ?? '' );
+		if ( ! Route_Catalog::is_complete() ) {
+			return null;
 		}
+
 		// Roles that can change these settings always have full access, so nothing changed for them.
-		$lists = self::build( get_option( Settings::OPTION_1X ), $routes, array_diff( array_keys( wp_roles()->get_names() ), Admin::locked_roles() ) );
+		$lists = self::build( get_option( Settings::OPTION_1X ), Route_Catalog::routes(), array_diff( array_keys( wp_roles()->get_names() ), Admin::locked_roles() ) );
 		add_option(
 			self::OPTION,
 			array(
@@ -136,16 +135,14 @@ final class What_Changed {
 			return array(); // Without loading the REST server, for every site that wasn't migrated.
 		}
 		$settings = Settings::load();
-		$server   = rest_get_server();
-		$server->get_routes(); // Core fills in get_route_options() only while listing the routes.
-		$out = array();
+		$out      = array();
 		foreach ( $lists as $who => $routes ) {
 			foreach ( (array) $routes as $route ) {
-				$options = $server->get_route_options( $route );
-				if ( empty( $options['namespace'] ) ) {
+				$route_namespace = Route_Catalog::route_namespace( $route );
+				if ( null === $route_namespace || '' === $route_namespace ) {
 					continue; // Gone since the list was frozen.
 				}
-				$out[ $who ][ $route ] = array( $options['namespace'], self::state( $settings, (string) $who, $route, $options['namespace'] ) );
+				$out[ $who ][ $route ] = array( $route_namespace, self::state( $settings, (string) $who, $route, $route_namespace ) );
 			}
 		}
 		return $out;

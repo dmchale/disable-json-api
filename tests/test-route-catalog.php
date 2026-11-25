@@ -5,7 +5,10 @@
  * @package Disable_REST_API
  */
 
+use BinaryTemplar\DisableRestApi\Inactive_Rules_Tab;
 use BinaryTemplar\DisableRestApi\Route_Catalog;
+use BinaryTemplar\DisableRestApi\Settings;
+use BinaryTemplar\DisableRestApi\What_Changed;
 
 /**
  * Route catalog tests ("Endpoint list from a REST request").
@@ -110,5 +113,53 @@ class Test_Route_Catalog extends WP_UnitTestCase {
 		$this->assertSame( 'admin-only/v1', $routes['/admin-only/v1/thing'], 'From this page load.' );
 		$this->assertSame( 'wp/v2', Route_Catalog::route_namespace( '/wp/v2/posts' ) );
 		$this->assertNull( Route_Catalog::route_namespace( '/nowhere' ) );
+	}
+
+	/**
+	 * A rule for an endpoint only the stored list has isn't inactive, and nothing is called inactive
+	 * while the list isn't current.
+	 */
+	public function test_inactive_rules_use_the_list() {
+		$this->log_in( 'administrator' );
+		$settings               = Settings::defaults();
+		$settings['logged_out'] = array(
+			'default'    => false,
+			'namespaces' => array( 'wc/store/v1' => true ),
+			'routes'     => array(
+				'/wc/store/v1/cart' => true,
+				'/gone/v1/thing'    => true,
+			),
+		);
+		update_option( Settings::OPTION, $settings );
+
+		$this->assertSame( array(), Inactive_Rules_Tab::rules(), 'Not current: nothing is called inactive.' );
+
+		$this->store_with_rest_only_route();
+		$keys = array_column( Inactive_Rules_Tab::rules(), 'key' );
+		$this->assertSame( array( '/gone/v1/thing' ), $keys, 'The Store API rules are active.' );
+	}
+
+	/**
+	 * What changed waits for a current list, then includes endpoints only a REST request registers.
+	 */
+	public function test_what_changed_waits_for_the_list() {
+		update_option(
+			Settings::OPTION_1X,
+			array(
+				'roles' => array(
+					'none' => array(
+						'default_allow' => false,
+						'allow_list'    => array( '/wp/v2/posts' => true ),
+					),
+				),
+			)
+		);
+		Settings::load(); // Migrates.
+
+		$this->assertNull( What_Changed::lists() );
+		$this->assertFalse( get_option( What_Changed::OPTION ), 'Not frozen from an incomplete list.' );
+
+		$this->store_with_rest_only_route();
+		$this->assertContains( '/wc/store/v1/cart', What_Changed::lists()['~logged-out'] );
 	}
 }

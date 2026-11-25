@@ -139,20 +139,17 @@ final class Denied_Log {
 	/**
 	 * The entries the current rules would still block, each with its reasons worked out again from
 	 * those rules. An entry allowed since it was logged is left out but kept, so it comes back with
-	 * its history if it's blocked again. Call only after the REST routes are registered.
+	 * its history if it's blocked again. Namespaces come from the endpoint list (Route_Catalog).
 	 *
 	 * @param array $settings Current settings.
 	 * @return array Key => entry.
 	 */
 	public static function still_blocked( array $settings ) {
-		$server = rest_get_server();
-		$server->get_routes(); // Core fills in get_route_options() only while listing the routes.
 		$out = array();
 		foreach ( self::entries() as $key => $entry ) {
-			$route   = isset( $entry['route'] ) && is_string( $entry['route'] ) ? $entry['route'] : null;
-			$options = null === $route ? null : $server->get_route_options( $route );
+			$route = isset( $entry['route'] ) && is_string( $entry['route'] ) ? $entry['route'] : null;
 			// An endpoint that's gone has no namespace now; its rules are judged without one.
-			$route_namespace = is_array( $options ) && isset( $options['namespace'] ) ? (string) $options['namespace'] : null;
+			$route_namespace = Route_Catalog::route_namespace( $route );
 			$roles           = ! empty( $entry['signed_in'] ) && is_array( $entry['roles'] ?? null ) ? $entry['roles'] : array();
 			if ( Access::is_allowed( $settings, $roles, $route, $route_namespace ) ) {
 				continue;
