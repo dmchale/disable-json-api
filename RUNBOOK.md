@@ -47,6 +47,12 @@ ddev exec --dir $D bin/smoke-test.sh
 
 It sends real HTTP requests (logged out, application passwords, cookies with and without a nonce, batch, `_embed`, the block editor) and checks every filter and the denial action through a temporary must-use plugin. It puts the site back as it was when it exits, even after a failure. Then it runs the same checks on a throwaway multisite network (a subsite and the main site with the plugin network-activated, and a subsite with it active there only) on the same WordPress version, plus checks of its own (rules stay per site; a super admin who isn't a member of the site is never blocked), and deletes the network afterwards. Any FAIL line needs a look.
 
+Then a WooCommerce store, the realistic large site (its latest release; WooCommerce registers some endpoints only during REST requests, which the endpoint list has to catch):
+
+```bash
+ddev exec --dir $D bin/woocommerce-test.sh
+```
+
 Then the real 1.8 → 2.x upgrade, on a throwaway single site and a two-site network (network-activated, and active on one site only) with the same WordPress version (both update paths: Update now on the Plugins page, and a background auto-update), ending with deleting the plugin and checking nothing is left behind on any site:
 
 ```bash
