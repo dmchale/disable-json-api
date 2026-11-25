@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # A real 1.8 → 2.0 upgrade, the way a site gets it: 1.8 from wordpress.org, rules saved through its own
-# settings page, then this working tree (minus .distignore) offered as an update. Runs on a single site
-# and on a two-site network (1.8 network-activated, different rules on each site), each through both
+# settings page, then this working tree (minus .distignore) offered as an update. Runs on a single site,
+# on a two-site network with 1.8 network-activated (different rules on each site), and on a network with
+# 1.8 active on site 2 only, each through both
 # update paths: Update now on the Plugins page (WordPress deactivates the plugin, then reactivates it) and
 # a background auto-update from cron (the plugin stays active throughout). Ends with What changed's
 # Allow all button.
@@ -120,24 +121,36 @@ build() {
 	local install=( --url="$URL" --title='Upgrade test' --admin_user=admin --admin_password=admin --admin_email=admin@example.test --skip-email --quiet )
 	SITES=( "$URL" )
 	ACME=( 'anon:401 sub:403 con:404 ed:404' )
-	if [ "$mode" = multisite ]; then
+	if [ "$mode" = single ]; then
+		tw core install "${install[@]}" || exit 1
+		NAMES=( "single site" )
+		MULTI=
+		ACTIVE=
+		tw plugin install disable-json-api --version=1.8 --activate --quiet || exit 1
+	else
 		tw core multisite-install "${install[@]}" --base=/dra-upgrade-test/ || exit 1
 		tw site create --slug=site2 --title='Site 2' --quiet
-		SITES+=( "$URL/site2" )
-		ACME+=( 'anon:401 sub:404 con:404 ed:403' )
-		NAMES=( "network site 1" "network site 2" )
-		NETWORK=--network
+		MULTI=1
 		# The ddev site's web server has no multisite rewrites, so site 2's front end and admin get files
 		# of their own that hand the request to WordPress with site 2's path intact.
 		mkdir -p "$P/site2"
 		echo '<?php require dirname( __DIR__ ) . "/index.php";' > "$P/site2/index.php"
 		ln -s ../wp-admin "$P/site2/wp-admin"
-		tw plugin install disable-json-api --version=1.8 --activate-network --quiet || exit 1
-	else
-		tw core install "${install[@]}" || exit 1
-		NAMES=( "single site" )
-		NETWORK=
-		tw plugin install disable-json-api --version=1.8 --activate --quiet || exit 1
+		if [ "$mode" = network ]; then
+			SITES+=( "$URL/site2" )
+			ACME+=( 'anon:401 sub:404 con:404 ed:403' )
+			NAMES=( "network site 1" "network site 2" )
+			ACTIVE=--network
+			tw plugin install disable-json-api --version=1.8 --activate-network --quiet || exit 1
+		else
+			# Active on site 2 only; site 1 never runs it.
+			SITES=( "$URL/site2" )
+			ACME=( 'anon:401 sub:404 con:404 ed:403' )
+			NAMES=( "site 2" )
+			ACTIVE="--url=$URL/site2/"
+			tw plugin install disable-json-api --version=1.8 --quiet || exit 1
+			tw plugin activate disable-json-api "$ACTIVE" --quiet || exit 1
+		fi
 	fi
 	# Logins dra + sub/con/ed: multisite only accepts lowercase letters and digits, at least 4 of them.
 	for who in sub:subscriber con:contributor ed:editor; do
@@ -145,18 +158,20 @@ build() {
 	done
 
 	ADMIN=$(cookies admin)
-	save18 "${SITES[0]}" none 0 '/wp/v2/posts' '/wp/v2/posts/(?P<id>[\d]+)' '/wp/v2/pages' '/oembed/1.0/embed' '/wp/v2/categories' '/wp/v2/tags'
-	save18 "${SITES[0]}" subscriber 0 '/wp/v2/posts' '/wp/v2/users/me'
-	save18 "${SITES[0]}" editor 1 '/wp/v2/posts'
-	if [ "$mode" = multisite ]; then
+	if [ "$mode" != site ]; then
+		save18 "$URL" none 0 '/wp/v2/posts' '/wp/v2/posts/(?P<id>[\d]+)' '/wp/v2/pages' '/oembed/1.0/embed' '/wp/v2/categories' '/wp/v2/tags'
+		save18 "$URL" subscriber 0 '/wp/v2/posts' '/wp/v2/users/me'
+		save18 "$URL" editor 1 '/wp/v2/posts'
+	fi
+	if [ -n "$MULTI" ]; then
 		# Different rules on site 2: the subscriber role unmanaged, the editor managed.
 		for who in sub:subscriber con:contributor ed:editor; do
-			tw user set-role "dra${who%%:*}" "${who#*:}" --url="${SITES[1]}" > /dev/null
+			tw user set-role "dra${who%%:*}" "${who#*:}" --url="$URL/site2" > /dev/null
 		done
-		save18 "${SITES[1]}" none 0 '/wp/v2/posts'
-		save18 "${SITES[1]}" editor 0 '/wp/v2/posts' '/wp/v2/pages'
+		save18 "$URL/site2" none 0 '/wp/v2/posts'
+		save18 "$URL/site2" editor 0 '/wp/v2/posts' '/wp/v2/pages'
 	fi
-	tw plugin activate akismet $NETWORK --quiet # Its routes arrive after the rules were saved, so 1.8 never listed them.
+	tw plugin activate akismet ${MULTI:+--network} --quiet # Its routes arrive after the rules were saved, so 1.8 never listed them.
 
 	OPTIONS_18=()
 	for i in "${!SITES[@]}"; do
@@ -164,7 +179,7 @@ build() {
 		OPTIONS_18+=( "$(tw option get disable_rest_api_options --format=json --url="${SITES[$i]}" | md5sum)" )
 		probe "${SITES[$i]}" > "$TMP/probe-18-$i.txt"
 	done
-	if [ "$mode" = multisite ]; then
+	if [ "$mode" = network ]; then
 		check "network: the two sites' 1.8 rules differ" [ "${OPTIONS_18[0]}" != "${OPTIONS_18[1]}" ]
 	fi
 
@@ -201,13 +216,19 @@ restore_18() {
 
 update_now() {
 	local admin="$URL/wp-admin" link iframe
-	[ -n "$NETWORK" ] && admin="$URL/wp-admin/network"
+	[ -n "$MULTI" ] && admin="$URL/wp-admin/network" # On a network, plugins are only updated there.
 	rm -f "$TMP/debug.log"
 	link=$(curl -s -b "$ADMIN" "$admin/plugins.php" | grep -o 'href="[^"]*action=upgrade-plugin[^"]*"' | head -1 | cut -d'"' -f2)
+	check "$1, update now: offered on the Plugins page" [ -n "$link" ]
 	curl -s -b "$ADMIN" -o "$TMP/update.html" "$(absolute "$admin" "$link")"
-	# The update page reactivates the plugin in an iframe, as a browser would load it.
+	# The update page reactivates the plugin in an iframe, as a browser would load it. When it's active on
+	# a subsite only, WordPress never deactivated it, so there's nothing to reactivate.
 	iframe=$(grep -o 'src="[^"]*action=activate-plugin[^"]*"' "$TMP/update.html" | cut -d'"' -f2)
-	check "$1, update now: WordPress offers to reactivate it" [ -n "$iframe" ]
+	if [ "$1" = site ]; then
+		check "$1, update now: no reactivation needed" [ -z "$iframe" ]
+	else
+		check "$1, update now: WordPress offers to reactivate it" [ -n "$iframe" ]
+	fi
 	[ -n "$iframe" ] && curl -s -b "$ADMIN" -o /dev/null "$(absolute "$admin" "$iframe")"
 }
 
@@ -228,8 +249,13 @@ auto_update() {
 after_upgrade() {
 	local how=$1 i name site
 	check "$how: $NEW_VERSION installed" [ "$(tw plugin get disable-json-api --field=version)" = "$NEW_VERSION" ]
-	# shellcheck disable=SC2086 # $NETWORK is empty or one flag.
-	check "$how: still active${NETWORK:+ network-wide}" tw plugin is-active disable-json-api $NETWORK
+	# shellcheck disable=SC2086 # $ACTIVE is empty or one flag.
+	check "$how: still active" tw plugin is-active disable-json-api $ACTIVE
+	if [ "$mode" = site ]; then
+		check "$how: still not network-active" bash -c "! wp --path='$P' plugin is-active disable-json-api --network"
+		check "$how, site 1: plugin still off there (user endpoints open)" [ "$(curl -s -o /dev/null -w '%{http_code}' "$URL/?rest_route=/wp/v2/users")" = 200 ]
+		check "$how, site 1: no 2.0 rules written there" bash -c "! wp --path='$P' option get disable_rest_api_rules --url='$URL'"
+	fi
 	ADMIN=$(cookies admin)
 	for i in "${!SITES[@]}"; do
 		site=${SITES[$i]}
@@ -269,7 +295,9 @@ allow_all() {
 
 # --- Run -----------------------------------------------------------------------------------------------
 
-for mode in single multisite; do
+# Modes: single (a single site), network (a network with 1.8 network-activated), site (a network with
+# 1.8 active on site 2 only).
+for mode in single network site; do
 	echo "== $mode: WordPress $WP_VERSION with 1.8, upgrading to $NEW_VERSION"
 	build "$mode"
 	update_now "$mode"

@@ -34,7 +34,6 @@ if [ -z "${SMOKE_RUN:-}" ]; then
 	echo "== Single site: the ddev site"
 	SMOKE_RUN=single "$0" || status=1
 
-	echo "== Multisite: site 2 of a throwaway network"
 	NET_URL="$(wp option get home)/dra-smoke-network"
 	nw() { wp --path="$NET" "$@"; }
 	mysql -uroot -proot -h db -e "CREATE DATABASE $NET_DB" || exit 1
@@ -46,13 +45,22 @@ if [ -z "${SMOKE_RUN:-}" ]; then
 	nw eval 'remove_user_from_blog( 1, 2 );' # WordPress makes the creator site 2's administrator.
 	# The ddev site's web server has no multisite rewrites, so site 2's front end and admin get files of
 	# their own that hand the request to WordPress with site 2's path intact. Pretty permalinks can't
-	# reach site 2 either, so its REST requests use ?rest_route=.
+	# reach the network's sites either, so their REST requests use ?rest_route=.
 	mkdir -p "$NET/site2"
 	echo '<?php require dirname( __DIR__ ) . "/index.php";' > "$NET/site2/index.php"
 	ln -s ../wp-admin "$NET/site2/wp-admin"
 	rsync -a --exclude-from=.distignore ./ "$NET/wp-content/plugins/disable-json-api/"
+	# net_pass LABEL SITE OTHER_SITE ACTIVATION: one run of the checks on a site of the network.
+	net_pass() {
+		echo "== Multisite: $1"
+		SMOKE_RUN=network SMOKE_NETWORK="$NET" SMOKE_SITE="$2" SMOKE_OTHER="$3" SMOKE_ACTIVATION="$4" "$0" || status=1
+	}
 	nw plugin activate disable-json-api --network --quiet || exit 1
-	SMOKE_RUN=network SMOKE_NETWORK="$NET" SMOKE_SITE="$NET_URL/site2" SMOKE_MAIN="$NET_URL" "$0" || status=1
+	net_pass "site 2, network-activated" "$NET_URL/site2" "$NET_URL" network
+	net_pass "the main site, network-activated" "$NET_URL" "$NET_URL/site2" network
+	nw plugin deactivate disable-json-api --network --quiet
+	nw plugin activate disable-json-api --url="$NET_URL/site2/" --quiet || exit 1
+	net_pass "site 2, activated on that site only" "$NET_URL/site2" "$NET_URL" site
 
 	[ "$status" = 0 ] && echo "All checks passed." || echo "Some checks failed."
 	exit "$status"
@@ -90,7 +98,9 @@ restore() {
 		wp option update "$option" --format=json < "$TMP/option-$option.json" > /dev/null
 	done
 	for login in drasmokesub drasmokeed drasmokeadmin; do
-		id=$(wp user get "$login" --field=ID 2> /dev/null) && wp user delete "$id" --yes > /dev/null # Their posts go with them.
+		# Their posts go with them. On a network, deleted from the whole network, so the next site's run can
+		# create them again.
+		id=$(wp user get "$login" --field=ID 2> /dev/null) && wp user delete "$id" --yes ${SMOKE_NETWORK:+--network} > /dev/null
 	done
 	[ -n "${POST_ID:-}" ] && wp post delete "$POST_ID" --force > /dev/null 2>&1 # In case its author was never created.
 	rm -rf "$TMP"
@@ -233,15 +243,25 @@ req GET /wp/v2/categories;                  check "defaults: everything else all
 
 if [ "$SMOKE_RUN" = network ]; then
 	rules 'array( "schema" => Settings::SCHEMA, "logged_out" => array( "default" => false ) )'
-	req GET /wp/v2/categories;              check "network: site 2's rules block logged-out visitors on site 2" ours 401
-	main=$(curl -s -o /dev/null -w '%{http_code}' "$SMOKE_MAIN/?rest_route=/wp/v2/categories")
-	check "network: site 2's rules don't reach site 1 (still on defaults)" [ "$main" = 200 ]
-	# The network's super admin (user 1) has no role on site 2.
+	req GET /wp/v2/categories;              check "network: this site's rules block logged-out visitors here" ours 401
+	other() { curl -s -o /dev/null -w '%{http_code}' "$SMOKE_OTHER/?rest_route=$1"; }
+	if [ "$SMOKE_ACTIVATION" = network ]; then
+		check "network: these rules don't reach the other site (on defaults, categories open)" [ "$(other /wp/v2/categories)" = 200 ]
+		check "network: ...where the plugin still runs (on defaults, users blocked)" [ "$(other /wp/v2/users)" = 401 ]
+	else
+		check "network: active on this site only" bash -c "$(declare -f wp); wp plugin is-active disable-json-api && ! wp plugin is-active disable-json-api --network"
+		check "network: the other site doesn't run the plugin (users open)" [ "$(other /wp/v2/users)" = 200 ]
+	fi
+	# The network's super admin (user 1) is a member of the main site only.
 	SUPER_COOKIES=$(cookies 1)
 	req -b "$SUPER_COOKIES" -H "X-WP-Nonce: $(nonce "$SUPER_COOKIES")" GET /wp/v2/users
-	check "network: a super admin who isn't a member of site 2 is never blocked" status 200
-	members=$(wp user list --field=ID)
-	check "network: ...and isn't a member (so this tests the super admin rule)" bash -c "! grep -qx 1 <<< '$members'"
+	if [ "$(wp eval 'echo (int) is_main_site();')" = 1 ]; then
+		check "network: the super admin is never blocked" status 200
+	else
+		check "network: a super admin who isn't a member of this site is never blocked" status 200
+		members=$(wp user list --field=ID)
+		check "network: ...and isn't a member (so this tests the super admin rule)" bash -c "! grep -qx 1 <<< '$members'"
+	fi
 fi
 
 [ "$failed" = 0 ] && echo "Run passed." || echo "Run failed."
