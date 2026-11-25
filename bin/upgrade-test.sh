@@ -64,6 +64,13 @@ cookies() {
 	tw eval "\$u = get_user_by( 'login', '$1' ); \$e = time() + HOUR_IN_SECONDS; echo LOGGED_IN_COOKIE . '=' . rawurlencode( wp_generate_auth_cookie( \$u->ID, \$e, 'logged_in' ) ) . '; ' . SECURE_AUTH_COOKIE . '=' . rawurlencode( wp_generate_auth_cookie( \$u->ID, \$e, 'secure_auth' ) );"
 }
 
+# What js/routes.js does in the admin's browser: asks the REST index to store the endpoint list.
+refresh_routes() {
+	local nonce
+	nonce=$(curl -s -b "$ADMIN" "$1/wp-admin/admin-ajax.php?action=rest-nonce")
+	curl -s -b "$ADMIN" -H "X-WP-Nonce: $nonce" "$1/?rest_route=/&disable_rest_api_routes=1"
+}
+
 # Saves one role's rules through 1.8's own settings form: save18 SITE_URL ROLE DEFAULT_ALLOW route...
 save18() {
 	local site=$1 role=$2 default=$3 page nonce args=(); shift 3
@@ -267,6 +274,9 @@ after_upgrade() {
 		check "$name: 2.0 rules written on the first request" tw option get disable_rest_api_rules --url="$site"
 		curl -s -b "$ADMIN" -o "$TMP/dashboard.html" "$site/wp-admin/index.php"
 		check "$name: upgrade notice on the Dashboard" grep -q 'Disable REST API 2.0' "$TMP/dashboard.html"
+		check "$name: ...which reads the full endpoint list in the background" grep -q 'js/routes.js' "$TMP/dashboard.html"
+		refresh_routes "$site" > "$TMP/routes.json"
+		check "$name: the REST index stores the endpoint list for an admin" jq -e '.routes > 0' "$TMP/routes.json"
 		curl -s -b "$ADMIN" -o "$TMP/changed.html" "$site/wp-admin/options-general.php?page=disable_rest_api_settings&tab=changed"
 		check "$name: What changed lists the routes 1.8 never saw (Akismet)" grep -qi akismet "$TMP/changed.html"
 	done

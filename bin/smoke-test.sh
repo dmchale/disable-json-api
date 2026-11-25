@@ -241,6 +241,18 @@ req GET /;                                  check "defaults: index allowed" stat
 req GET /wp/v2/users;                       check "defaults: user endpoints blocked" ours 401
 req GET /wp/v2/categories;                  check "defaults: everything else allowed" status 200
 
+# The endpoint list (Route_Catalog), stored when an admin's browser asks the REST index for it.
+wp option delete disable_rest_api_routes > /dev/null 2>&1
+stored_routes() { wp option get disable_rest_api_routes --format=json | jq -e '.routes["/wp/v2/posts"] == "wp/v2"'; }
+req -u "$SUB_APP" GET '/?disable_rest_api_routes=1'
+check "endpoint list: not stored for a subscriber (the normal index)" json '.routes | type == "object"'
+check "endpoint list: ...and nothing written" bash -c "! wp ${SMOKE_NETWORK:+--path=$SMOKE_NETWORK --url=$SITE/} option get disable_rest_api_routes"
+req -u "$ADMIN_APP" GET '/?disable_rest_api_routes=1'
+check "endpoint list: an admin gets the short answer" json '.routes > 50 and .changed == true'
+check "endpoint list: ...and it's stored" stored_routes
+curl -s -b "$ADMIN_COOKIES" -o "$TMP/rules.html" "$SITE/wp-admin/options-general.php?page=disable_rest_api_settings&tab=rules"
+check "endpoint list: the Rules tab says when it was read" grep -q 'Endpoint list read from the REST API' "$TMP/rules.html"
+
 if [ "$SMOKE_RUN" = network ]; then
 	rules 'array( "schema" => Settings::SCHEMA, "logged_out" => array( "default" => false ) )'
 	req GET /wp/v2/categories;              check "network: this site's rules block logged-out visitors here" ours 401
