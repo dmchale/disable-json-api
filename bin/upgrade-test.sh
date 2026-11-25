@@ -5,7 +5,7 @@
 # 1.8 active on site 2 only, each through both
 # update paths: Update now on the Plugins page (WordPress deactivates the plugin, then reactivates it) and
 # a background auto-update from cron (the plugin stays active throughout). Ends with What changed's
-# Allow all button.
+# Allow all button, then deletes the plugin and checks nothing is left behind on any site.
 # Run inside ddev, after the matrix passes:
 #   ddev exec --dir /var/www/html/wp-content/plugins/disable-json-api bin/upgrade-test.sh
 #
@@ -293,6 +293,48 @@ allow_all() {
 	check "$name: logged-out visitors no longer on What changed" bash -c "! grep -q 'name=\"who\" value=\"~logged-out\"' '$TMP/changed.html'"
 }
 
+# --- Deleting the plugin -------------------------------------------------------------------------------
+
+# Everything the plugin may have stored, on every site: options (and transients) with our prefix or 1.x's,
+# telemetry's cron event, and user meta, which a network shares. Searched by name rather than taken from
+# uninstall.php's list, so a new option that list forgot shows up here.
+leftovers() {
+	local table
+	for table in $(mysql -uroot -proot -h db -N -e "SELECT table_name FROM information_schema.tables WHERE table_schema = '$DB' AND table_name LIKE '%\_options'"); do
+		mysql -uroot -proot -h db -N -e "SELECT '$table', option_name FROM $DB.$table WHERE option_name LIKE '%disable\_rest\_api%' OR option_name = 'DRA_route_whitelist' OR ( option_name = 'cron' AND option_value LIKE '%disable\_rest\_api%' )"
+	done
+	mysql -uroot -proot -h db -N -e "SELECT 'usermeta', meta_key FROM $DB.wp_usermeta WHERE meta_key LIKE 'disable\_rest\_api%'"
+}
+
+# Deletes the plugin the way an admin does, from the (Network Admin) Plugins page: Deactivate, then Delete.
+delete_plugin() {
+	local admin="$URL/wp-admin" page link nonce site
+	[ -n "$MULTI" ] && admin="$URL/wp-admin/network"
+	# What a site in use also has: a pending import, a dismissed notice, telemetry's scheduled send.
+	for site in "${SITES[@]}"; do
+		tw eval 'set_transient( "disable_rest_api_import_1", "x", 600 ); update_user_meta( 1, "disable_rest_api_dismissed_notices", array( "x" => 1 ) ); wp_schedule_event( time() + HOUR_IN_SECONDS, "daily", "disable_rest_api_telemetry_send" );' --url="$site/"
+	done
+	leftovers > "$TMP/leftovers-before.txt"
+	check "$1, delete: there's data to delete first" [ -s "$TMP/leftovers-before.txt" ]
+
+	if [ "$1" = site ]; then
+		tw plugin deactivate disable-json-api "$ACTIVE" --quiet # Network Admin can't deactivate it on one site.
+	else
+		page=$(curl -s -b "$ADMIN" "$admin/plugins.php")
+		link=$(grep -o 'href="[^"]*action=deactivate[^"]*plugin=disable-json-api[^"]*"' <<< "$page" | head -1 | cut -d'"' -f2)
+		curl -s -b "$ADMIN" -o /dev/null "$(absolute "$admin" "$link")"
+	fi
+	page=$(curl -s -b "$ADMIN" "$admin/plugins.php")
+	nonce=$(grep -o '"ajax_nonce":"[^"]*"' <<< "$page" | head -1 | cut -d'"' -f4)
+	curl -s -b "$ADMIN" -o "$TMP/delete.json" "$URL/wp-admin/admin-ajax.php" --data-urlencode action=delete-plugin \
+		--data-urlencode "_ajax_nonce=$nonce" --data-urlencode "plugin=$PLUGIN" --data-urlencode slug=disable-json-api
+	check "$1, delete: WordPress reports it deleted" jq -e '.success' "$TMP/delete.json"
+	check "$1, delete: the plugin's files are gone" [ ! -e "$P/wp-content/plugins/disable-json-api" ]
+	leftovers > "$TMP/leftovers.txt"
+	check "$1, delete: nothing left behind on any site" [ ! -s "$TMP/leftovers.txt" ]
+	sed 's/^/      /' "$TMP/leftovers.txt"
+}
+
 # --- Run -----------------------------------------------------------------------------------------------
 
 # Modes: single (a single site), network (a network with 1.8 network-activated), site (a network with
@@ -306,6 +348,7 @@ for mode in single network site; do
 	auto_update
 	after_upgrade "$mode, auto-update"
 	allow_all "${NAMES[-1]}" "${SITES[-1]}"
+	delete_plugin "$mode"
 done
 
 [ "$failed" = 0 ] && echo "All checks passed." || echo "Some checks failed."
