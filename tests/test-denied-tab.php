@@ -12,7 +12,7 @@ use BinaryTemplar\DisableRestApi\Preferences;
 use BinaryTemplar\DisableRestApi\Settings;
 
 /**
- * Denied tab: listing the log ("Denied tab details").
+ * Denied tab: listing the log.
  */
 class Test_Denied_Tab extends WP_UnitTestCase {
 

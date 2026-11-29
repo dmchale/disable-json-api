@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The recently denied log behind the Denied tab ("Denied tab details"). One entry per
+ * The recently denied log behind the Denied tab. One entry per
  * endpoint pattern and "who", capped, with how often the logging level lets it write.
  */
 final class Denied_Log {

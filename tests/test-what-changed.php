@@ -14,7 +14,7 @@ use BinaryTemplar\DisableRestApi\What_Changed;
 use BinaryTemplar\DisableRestApi\What_Changed_Tab;
 
 /**
- * What changed tests ("What changed" tab).
+ * What changed tab tests.
  */
 class Test_What_Changed extends WP_UnitTestCase {
 

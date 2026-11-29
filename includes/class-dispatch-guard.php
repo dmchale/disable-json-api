@@ -13,12 +13,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Hooks `rest_pre_dispatch`, which fires for top-level requests, `_embed` sub-requests, nested
- * dispatches and each batch sub-request (spec 2 and 3, internal dispatch policy).
+ * dispatches and each batch sub-request.
  */
 final class Dispatch_Guard {
 
 	/**
-	 * Last in line, so we judge whatever earlier filters returned (enforcement runs late).
+	 * Last in line, so we judge whatever earlier filters returned.
 	 */
 	const PRIORITY = PHP_INT_MAX;
 
@@ -65,7 +65,7 @@ final class Dispatch_Guard {
 			return $result;
 		}
 
-		// Super admins, and anyone who can change these settings (Admin::CAPABILITY), always get full access (rules model 1).
+		// Super admins, and anyone who can change these settings (Admin::CAPABILITY), always get full access.
 		if ( is_super_admin() || current_user_can( 'manage_options' ) ) {
 			return $result;
 		}
@@ -82,7 +82,7 @@ final class Dispatch_Guard {
 				return $result;
 			}
 
-			// Not the API index: bots hit it constantly, and it has no rule to offer (6.4).
+			// Not the API index: bots hit it constantly, and it has no rule to offer.
 			if ( '/' !== $route ) {
 				Denied_Log::record( $settings, $roles, is_user_logged_in(), $route, $route_namespace, self::inside( $request ), time() );
 			}
@@ -126,7 +126,7 @@ final class Dispatch_Guard {
 
 	/**
 	 * The 1.x bypass filter, kept as a deprecated alias of `disable_rest_api_bypass` until 3.0.
-	 * Called with no arguments, as in 1.x (back-compat filter surface).
+	 * Called with no arguments, as in 1.x.
 	 *
 	 * @return bool
 	 */

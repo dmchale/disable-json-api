@@ -12,7 +12,7 @@ use BinaryTemplar\DisableRestApi\Rules_Tab;
 use BinaryTemplar\DisableRestApi\Settings;
 
 /**
- * Inactive rules tests (rules model point 5 and "Inactive rules" tab).
+ * Inactive rules tests.
  */
 class Test_Inactive_Rules extends WP_UnitTestCase {
 
@@ -33,7 +33,7 @@ class Test_Inactive_Rules extends WP_UnitTestCase {
 			'prefixes'   => array( '/wp/v2/nothing-here' => true ), // Inactive family in an active group.
 			'routes'     => array(
 				'/wp/v2/posts'                => true,  // Active.
-				'/'                           => true,  // The index takes no rules (6.4).
+				'/'                           => true,  // The index takes no rules.
 				'/contact-form-7/v1/feedback' => true,  // Inactive, group gone.
 			),
 		);

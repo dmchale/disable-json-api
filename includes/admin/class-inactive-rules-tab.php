@@ -12,10 +12,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The Inactive rules tab (rules model point 5 and "Inactive rules" tab): shown while any
- * stored rule matches no endpoint on the site. They do nothing now and apply again if the endpoints
- * come back, so they're never removed automatically. A rule that blocks for a role whose default
- * allows is "risky": if an update renamed the endpoint, the new one is only covered by that default.
+ * The Inactive rules tab: shown while any stored rule matches no endpoint on the site. They do
+ * nothing now and apply again if the endpoints come back, so they're never removed automatically. A
+ * rule that blocks for a role whose default allows is "risky": if an update renamed the endpoint,
+ * the new one is only covered by that default.
  */
 final class Inactive_Rules_Tab {
 
@@ -89,7 +89,7 @@ final class Inactive_Rules_Tab {
 						'allows'       => $allows,
 						'group'        => $group,
 						'group_exists' => isset( $groups[ $group ] ),
-						// Only a block on an allow-default role can leave a hole (point 5).
+						// Only a block on an allow-default role can leave a hole.
 						'risky'        => ! $allows && true === ( $rules['default'] ?? null ),
 					);
 				}
@@ -109,7 +109,7 @@ final class Inactive_Rules_Tab {
 	}
 
 	/**
-	 * Whether a stored rule matches an endpoint the site has now. The API index takes no rules (6.4),
+	 * Whether a stored rule matches an endpoint the site has now. The API index takes no rules,
 	 * so a stored rule for it is inactive.
 	 *
 	 * @param string $level  Rule level.

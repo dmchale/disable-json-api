@@ -8,7 +8,7 @@
 use BinaryTemplar\DisableRestApi\Route_Matcher;
 
 /**
- * Route matcher tests. See rules model 2d.
+ * Route matcher tests.
  */
 class Test_Route_Matcher extends WP_UnitTestCase {
 

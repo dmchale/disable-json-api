@@ -12,8 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The Telemetry tab, and the invitation shown on the other tabs until someone decides
- * ("Asking undecided sites").
+ * The Telemetry tab, and the invitation shown on the other tabs until someone decides.
  */
 final class Telemetry_Tab {
 

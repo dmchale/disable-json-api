@@ -1,6 +1,6 @@
 <?php
 /**
- * Uninstall: deletes the plugin's options on every site (rules model 7.9, multisite Level 1).
+ * Uninstall: deletes the plugin's options on every site.
  *
  * This file must stay parseable by PHP 5.6: a dormant 2.0 on an old host can still be deleted.
  *

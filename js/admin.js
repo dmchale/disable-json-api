@@ -137,7 +137,7 @@
 	var list = bar.querySelector( '.dra-pending' );
 	var toggle = bar.querySelector( '.dra-toggle' );
 	var ready = false;
-	var shown = 6; // Then "and N more changes" (Rules tab details).
+	var shown = 6; // Then "and N more changes".
 
 	function labelText( input ) {
 		var label = input && form.querySelector( 'label[for="' + input.id + '"]' );

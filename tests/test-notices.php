@@ -11,7 +11,7 @@ use BinaryTemplar\DisableRestApi\Route_Catalog;
 use BinaryTemplar\DisableRestApi\Settings;
 
 /**
- * Notice tests (6.6 and "Prominent upgrade warning": who sees it and per-user dismissal).
+ * Notice tests, including who sees the upgrade warning and per-user dismissal.
  */
 class Test_Notices extends WP_UnitTestCase {
 

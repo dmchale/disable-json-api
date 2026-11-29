@@ -9,7 +9,7 @@ use BinaryTemplar\DisableRestApi\Access;
 use BinaryTemplar\DisableRestApi\Settings;
 
 /**
- * Settings loader tests (rules model 1, 6.6, 6.7, 7.9, 7.10).
+ * Settings loader tests.
  */
 class Test_Settings extends WP_UnitTestCase {
 
@@ -47,7 +47,7 @@ class Test_Settings extends WP_UnitTestCase {
 
 	/**
 	 * The fresh defaults block only the user endpoints for logged-out visitors, and leave every
-	 * role unmanaged (rules model 1, fresh-install default).
+	 * role unmanaged.
 	 *
 	 * @dataProvider default_access
 	 *
@@ -76,7 +76,7 @@ class Test_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The strict defaults deny logged-out visitors everything and leave every role unmanaged (7.9, 7.10).
+	 * The strict defaults deny logged-out visitors everything and leave every role unmanaged.
 	 */
 	public function test_strict_defaults_deny_logged_out_everything() {
 		$this->assertFalse( Access::is_allowed( Settings::strict_defaults(), array(), '/wp/v2/posts', 'wp/v2' ) );
@@ -119,7 +119,7 @@ class Test_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Once stored, the 1.x option isn't migrated again, even if it changes (7.8).
+	 * Once stored, the 1.x option isn't migrated again, even if it changes.
 	 */
 	public function test_migrates_once() {
 		add_option( Settings::OPTION_1X, array( 'roles' => array( 'editor' => array( 'default_allow' => true ) ) ) );
@@ -131,7 +131,7 @@ class Test_Settings extends WP_UnitTestCase {
 
 	/**
 	 * An unusable 1.x option, or only the pre-1.6 whitelist: the strict defaults, stored, since the
-	 * users-only fresh defaults would loosen these sites (7.9, 7.10).
+	 * users-only fresh defaults would loosen these sites.
 	 *
 	 * @dataProvider unusable_1x
 	 *
@@ -162,7 +162,7 @@ class Test_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A real role called `none` keeps the logged-out rules (7.11).
+	 * A real role called `none` keeps the logged-out rules.
 	 */
 	public function test_real_none_role_detected() {
 		add_role( 'none', 'None' );
@@ -208,7 +208,7 @@ class Test_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A row that doesn't unserialize is corrupt, not missing: it falls back like a first run (6.6),
+	 * A row that doesn't unserialize is corrupt, not missing: it falls back like a first run,
 	 * here to the fresh defaults since there's nothing else.
 	 */
 	public function test_unserialize_failure_falls_back() {
@@ -261,7 +261,7 @@ class Test_Settings extends WP_UnitTestCase {
 
 	/**
 	 * Unusable settings are moved, byte for byte, to a non-autoloaded backup, and the fallback is
-	 * stored in their place: here the 1.x option, migrated again (6.6, fallback step 2).
+	 * stored in their place: here the 1.x option, migrated again.
 	 *
 	 * @dataProvider unusable_raw
 	 *
@@ -296,8 +296,8 @@ class Test_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Unusable settings with no 1.x option fall back to the fresh defaults, stored (fallback step 3),
-	 * or to the strict defaults when only the pre-1.6 whitelist exists (7.9).
+	 * Unusable settings with no 1.x option fall back to the fresh defaults, stored,
+	 * or to the strict defaults when only the pre-1.6 whitelist exists.
 	 */
 	public function test_unusable_without_1x_stores_defaults() {
 		$this->store_raw( 'a:2:{i:0;}' );
@@ -327,7 +327,7 @@ class Test_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A newer unusable value replaces an earlier backup and takes the normal path (6.6).
+	 * A newer unusable value replaces an earlier backup and takes the normal path.
 	 */
 	public function test_newer_unusable_replaces_backup() {
 		add_option( Settings::OPTION_UNUSABLE, 'earlier', '', false );
@@ -341,7 +341,7 @@ class Test_Settings extends WP_UnitTestCase {
 
 	/**
 	 * If the backup can't be written, the fallback is used for this request only and the unusable
-	 * value stays where it is, so nothing is destroyed (6.6).
+	 * value stays where it is, so nothing is destroyed.
 	 */
 	public function test_failed_backup_falls_back_without_storing() {
 		$refuse = static function ( $value, $old_value ) {
@@ -359,7 +359,7 @@ class Test_Settings extends WP_UnitTestCase {
 
 	/**
 	 * Unusable settings are restored from the newest revision this code can read, skipping newer-schema
-	 * ones, and the restored settings are stored (6.6, fallback step 1).
+	 * ones, and the restored settings are stored.
 	 */
 	public function test_unusable_restored_from_latest_usable_revision() {
 		add_option( Settings::OPTION_1X, array( 'roles' => array( 'none' => array( 'default_allow' => true ) ) ) );
@@ -399,7 +399,7 @@ class Test_Settings extends WP_UnitTestCase {
 
 	/**
 	 * History has entries (or is itself unreadable) but none can be used: lockdown, stored, even when a
-	 * 1.x option exists (6.6, fallback step 4). Lockdown denies logged-out visitors and every role.
+	 * 1.x option exists. Lockdown denies logged-out visitors and every role.
 	 *
 	 * @dataProvider unusable_history
 	 *
@@ -460,7 +460,7 @@ class Test_Settings extends WP_UnitTestCase {
 
 	/**
 	 * A save keeps what it replaced as the newest revision, with when and who, and the revisions aren't
-	 * autoloaded (6.6).
+	 * autoloaded.
 	 */
 	public function test_save_keeps_previous_as_revision() {
 		$user = self::factory()->user->create();
@@ -484,7 +484,7 @@ class Test_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A save that changes nothing writes nothing, not even a revision (6.6).
+	 * A save that changes nothing writes nothing, not even a revision.
 	 */
 	public function test_unchanged_save_writes_nothing() {
 		$this->assertFalse( Settings::save( Settings::load(), 'rules' ) );
@@ -508,7 +508,7 @@ class Test_Settings extends WP_UnitTestCase {
 
 	/**
 	 * A valid preference wins; anything else falls back to WP_POST_REVISIONS, which is unlimited in the
-	 * test suite, so 50 (6.6).
+	 * test suite, so 50.
 	 *
 	 * @dataProvider revisions_preferences
 	 *

@@ -13,7 +13,7 @@ use BinaryTemplar\DisableRestApi\Settings;
 use BinaryTemplar\DisableRestApi\Settings_Tab;
 
 /**
- * Settings tab: "Settings that couldn't be used" (6.6 and "Settings tab details").
+ * Settings tab: "Settings that couldn't be used".
  */
 class Test_Settings_Tab extends WP_UnitTestCase {
 
@@ -202,7 +202,7 @@ class Test_Settings_Tab extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Anything but a whole number from 1 to 50 refuses the whole save, never clamped (6.6).
+	 * Anything but a whole number from 1 to 50 refuses the whole save, never clamped.
 	 */
 	public function test_invalid_revisions_refused() {
 		foreach ( array( '0', '51', 'abc', '5.5', '' ) as $bad ) {
@@ -668,7 +668,7 @@ class Test_Settings_Tab extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'reset-done', Overview_Tab::notices() );
 
 		$stored = get_option( Settings::OPTION );
-		$this->assertSame( $this->custom_migrated()['migration'], $stored['migration'], 'Keeps the migration record (7.8).' );
+		$this->assertSame( $this->custom_migrated()['migration'], $stored['migration'], 'Keeps the migration record.' );
 		unset( $stored['migration'] );
 		$this->assertSame( Settings::defaults(), $stored );
 		$this->assertSame( $this->custom_migrated(), Settings::version( 1 ), 'The replaced settings are in History.' );

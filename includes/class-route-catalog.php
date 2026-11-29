@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * parameter. The index is how clients discover a site's endpoints, so plugins load everything for it.
  * Last on `rest_pre_dispatch`, after any lazy loading, we store the route list there and answer with a
  * short summary instead of the index. Admin screens read the stored list, merged with what the admin
- * page sees itself ("Endpoint list from a REST request").
+ * page sees itself.
  */
 final class Route_Catalog {
 

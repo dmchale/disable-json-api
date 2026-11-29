@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The landing tab ("Admin screen: structure", Overview details).
+ * The landing tab.
  */
 final class Overview_Tab {
 
@@ -98,8 +98,8 @@ final class Overview_Tab {
 	}
 
 	/**
-	 * Stores every unconfigured role as "allow everything", so it counts as configured (rules model 7.2,
-	 * Overview: "Keep full access"). Access doesn't change: unconfigured roles already have full access.
+	 * Stores every unconfigured role as "allow everything", so it counts as configured (Overview's
+	 * "Keep full access"). Access doesn't change: unconfigured roles already have full access.
 	 *
 	 * @return bool False when nothing was saved.
 	 */
@@ -222,7 +222,7 @@ final class Overview_Tab {
 
 	/**
 	 * Prints the visitors preset form, opened by the row's Change link. A page load rather than
-	 * JavaScript, so it works without JS (admin UI transport).
+	 * JavaScript, so it works without JS.
 	 *
 	 * @param string $current The preset the current rules match, or '' for "Everything" (nothing picked).
 	 */
@@ -270,7 +270,7 @@ final class Overview_Tab {
 	/**
 	 * Prints a status with its lock icon. The icon shows the default (open when endpoints are allowed
 	 * unless blocked, closed when blocked unless allowed); the colour only means "needs your action",
-	 * never "secure" (status colour).
+	 * never "secure".
 	 *
 	 * @param string $text Status text.
 	 * @param bool   $open Whether the default allows.
@@ -286,8 +286,8 @@ final class Overview_Tab {
 	}
 
 	/**
-	 * What one role (or logged-out visitors) can reach, as one of a few fixed texts
-	 * (status text is chosen, never composed). The count is the rules that go against the default;
+	 * What one role (or logged-out visitors) can reach, as one of a few fixed texts (chosen,
+	 * never composed). The count is the rules that go against the default;
 	 * a rule matching the default changes nothing, so it isn't counted.
 	 *
 	 * @param mixed $rules One role's rules.

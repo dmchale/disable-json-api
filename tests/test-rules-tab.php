@@ -455,7 +455,7 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<input type="hidden" name="group" value="oembed/1.0">', $html );
 		preg_match( '/<section [^>]*data-dra-group="oEmbed">.*?<\/section>/s', $html, $shown );
 		$this->assertStringNotContainsString( ' disabled', $shown[0] );
-		$this->assertStringNotContainsString( '/batch/v1', $html, 'Routes with no namespace have no rules to show (6.4).' );
+		$this->assertStringNotContainsString( '/batch/v1', $html, 'Routes with no namespace have no rules to show.' );
 		$this->assertStringNotContainsString( 'dra-r-' . self::field( '/' ) . '"', $html );
 		preg_match( '/<section [^>]*data-dra-group="WordPress core" hidden>.*?<\/section>/s', $html, $other );
 		$this->assertSame( substr_count( $other[0], '<fieldset' ), substr_count( $other[0], ' disabled' ) );

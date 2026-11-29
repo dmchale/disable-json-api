@@ -6,7 +6,7 @@
  */
 
 /**
- * Uninstall tests (rules model 7.9 and multisite Level 1).
+ * Uninstall tests.
  */
 class Test_Uninstall extends WP_UnitTestCase {
 

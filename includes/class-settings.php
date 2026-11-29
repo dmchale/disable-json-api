@@ -12,8 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Loads `disable_rest_api_rules` (rules model 6, 6.6, 6.7). Broken settings fall back to
- * the last configuration the admin chose, never to whatever happens to be left.
+ * Loads `disable_rest_api_rules`. Broken settings fall back to the last configuration the admin
+ * chose, never to whatever happens to be left.
  */
 final class Settings {
 
@@ -30,27 +30,27 @@ final class Settings {
 	const OPTION_1X = 'disable_rest_api_options';
 
 	/**
-	 * Where corrupt or newer-schema settings are set aside, never autoloaded (6.6).
+	 * Where corrupt or newer-schema settings are set aside, never autoloaded.
 	 */
 	const OPTION_UNUSABLE = 'disable_rest_api_rules_unusable';
 
 	/**
-	 * The pre-1.6 option, never migrated: its presence only selects the strict defaults (7.9).
+	 * The pre-1.6 option, never migrated: its presence only selects the strict defaults.
 	 */
 	const OPTION_PRE_16 = 'DRA_route_whitelist';
 
 	/**
-	 * Settings revisions, newest first, never autoloaded (6.6).
+	 * Settings revisions, newest first, never autoloaded.
 	 */
 	const OPTION_REVISIONS = 'disable_rest_api_rules_revisions';
 
 	/**
-	 * Most revisions ever kept (6.6).
+	 * Most revisions ever kept.
 	 */
 	const MAX_REVISIONS = 50;
 
 	/**
-	 * Stores new settings, first keeping the settings they replace as a revision (6.6). A save that
+	 * Stores new settings, first keeping the settings they replace as a revision. A save that
 	 * changes nothing writes nothing, not even a revision.
 	 *
 	 * Each revision is array( 'at' => time of this save, 'user' => who made it, 'source' => where it was
@@ -92,7 +92,7 @@ final class Settings {
 
 	/**
 	 * How many revisions to keep: the admin's preference when it's a whole number from 1 to 50, otherwise
-	 * WordPress's WP_POST_REVISIONS, with unlimited meaning 50 and "off" still keeping 1 (6.6).
+	 * WordPress's WP_POST_REVISIONS, with unlimited meaning 50 and "off" still keeping 1.
 	 *
 	 * @return int
 	 */
@@ -117,7 +117,7 @@ final class Settings {
 	 */
 	public static function load() {
 		// get_option() returns false both for a missing row and for one that doesn't unserialize,
-		// so a sentinel default tells "missing" (normal) apart from "corrupt" (6.6).
+		// so a sentinel default tells "missing" (normal) apart from "corrupt".
 		$missing = new \stdClass();
 		$stored  = get_option( self::OPTION, $missing );
 
@@ -133,7 +133,7 @@ final class Settings {
 	}
 
 	/**
-	 * Whether a stored value is settings this code can read: an array with a schema no newer than ours (6.6).
+	 * Whether a stored value is settings this code can read: an array with a schema no newer than ours.
 	 *
 	 * @param mixed $value Stored value.
 	 * @return bool
@@ -185,7 +185,7 @@ final class Settings {
 	/**
 	 * The settings in use as a numbered version, and how they were made: array( 'n', 'at' => time or
 	 * null, 'user', 'source' ). Version 1 is how the site started ('migration' from 1.x or 'install');
-	 * each save makes the next number, and so does the automatic restore ('automatic', 6.6).
+	 * each save makes the next number, and so does the automatic restore ('automatic').
 	 *
 	 * @return array
 	 */
@@ -236,7 +236,7 @@ final class Settings {
 	}
 
 	/**
-	 * The newest revision whose settings this code can read (fallback step 1, 6.6).
+	 * The newest revision whose settings this code can read: the first fallback.
 	 *
 	 * @return array|null The whole revision, or null when there's none.
 	 */
@@ -253,7 +253,7 @@ final class Settings {
 	/**
 	 * Moves the unusable stored value to its backup (replacing an older one), with a record of what
 	 * happened, and stores the fallback in its place, so the next load uses that instead of treating the
-	 * site as new (6.6). If the backup can't be written, the fallback is used for this request only and
+	 * site as new. If the backup can't be written, the fallback is used for this request only and
 	 * the value stays where it is: nothing is destroyed.
 	 *
 	 * The backup is array( 'raw' => the stored bytes, 'at' => when, 'reason' => 'damaged' or 'newer',
@@ -275,7 +275,7 @@ final class Settings {
 		if ( $revision ) {
 			$settings = $revision['settings'];
 		} elseif ( array() !== get_option( self::OPTION_REVISIONS, array() ) ) {
-			// Step 4: History has entries (or is itself unreadable) but none can be used.
+			// Last fallback: history has entries (or is itself unreadable) but none can be used.
 			$in_use   = 'lockdown';
 			$settings = self::lockdown();
 		} else {
@@ -311,7 +311,7 @@ final class Settings {
 	}
 
 	/**
-	 * Stores the settings a site starts from, so the first run happens once (7.6).
+	 * Stores the settings a site starts from, so the first run happens once.
 	 *
 	 * @param object $missing Sentinel get_option() returns for a missing row.
 	 * @return array
@@ -330,7 +330,7 @@ final class Settings {
 
 	/**
 	 * The settings a site starts from with no usable 2.0 settings: the 1.x option migrated, the strict
-	 * defaults when 1.x data exists but can't be migrated, otherwise the fresh defaults (7.6, 7.9, 7.10).
+	 * defaults when 1.x data exists but can't be migrated, otherwise the fresh defaults.
 	 *
 	 * @param object $missing Sentinel get_option() returns for a missing row.
 	 * @param string $source  Set to which it was: '1x', 'strict' or 'defaults'.
@@ -349,7 +349,7 @@ final class Settings {
 	}
 
 	/**
-	 * Lockdown (6.6 step 4): no logged-out rules and no roles, which denies everyone (6.7) except users
+	 * Lockdown, the last fallback: no logged-out rules and no roles, which denies everyone except users
 	 * who can change these settings.
 	 *
 	 * @return array
@@ -359,7 +359,7 @@ final class Settings {
 	}
 
 	/**
-	 * Whether these settings are the lockdown shape. Detected by shape, with no flag (6.6), so lockdown
+	 * Whether these settings are the lockdown shape. Detected by shape, with no flag, so lockdown
 	 * ends as soon as anything else is stored.
 	 *
 	 * @param array $settings Settings::load().
@@ -371,7 +371,7 @@ final class Settings {
 
 	/**
 	 * Fresh-install settings: logged-out users can reach everything except the user endpoints, and
-	 * every role is unmanaged (rules model 1, fresh-install default).
+	 * every role is unmanaged.
 	 *
 	 * @return array
 	 */
@@ -388,7 +388,7 @@ final class Settings {
 
 	/**
 	 * Settings for 1.x data that can't be migrated: logged-out users denied everything, as 1.x did,
-	 * and every role unmanaged (7.9, 7.10).
+	 * and every role unmanaged.
 	 *
 	 * @return array
 	 */

@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The What changed tab ("What changed" tab): shown after a 1.x migration while anything
+ * The What changed tab: shown after a 1.x migration while anything
  * is left to review. One box per role with changes (logged-out visitors first, then A–Z), each with
  * its own progress, filters, table and pager; one quiet line for the roles where nothing changed.
  */
@@ -35,7 +35,7 @@ final class What_Changed_Tab {
 	/**
 	 * Handles Allow again, Keep blocked and Undo for one endpoint, and the two bulk actions for one
 	 * role's list. Each is one save, so one History version. Allowing adds an endpoint rule only,
-	 * never a family or group rule (7.1). Only endpoints on that role's list are touched.
+	 * never a family or group rule. Only endpoints on that role's list are touched.
 	 */
 	public static function handle() {
 		check_admin_referer( self::ACT );
@@ -319,7 +319,7 @@ final class What_Changed_Tab {
 			self::render_box( $who, $items, $names, $who === $picked ? $view : '', $who === $picked ? $paged : 1 );
 		}
 
-		// Roles 1.x managed where nothing changed ("Roles with nothing to review get a single quiet line").
+		// Roles 1.x managed where nothing changed: they get a single quiet line.
 		$unchanged = array();
 		$old       = get_option( Settings::OPTION_1X );
 		foreach ( is_array( $old['roles'] ?? null ) ? array_keys( $old['roles'] ) : array() as $slug ) {

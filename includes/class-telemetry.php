@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The site's sharing choice, the report, and sending it ("Opt-in usage telemetry").
+ * The site's sharing choice, the report, and sending it.
  * Undecided until an admin picks: 'yes' sends once right away and then weekly; 'no' sends nothing.
  */
 final class Telemetry {

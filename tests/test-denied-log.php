@@ -10,7 +10,7 @@ use BinaryTemplar\DisableRestApi\Preferences;
 use BinaryTemplar\DisableRestApi\Settings;
 
 /**
- * Denied log tests, through core's REST server ("Denied tab details").
+ * Denied log tests, through core's REST server.
  */
 class Test_Denied_Log extends WP_UnitTestCase {
 

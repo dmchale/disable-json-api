@@ -11,7 +11,7 @@ use BinaryTemplar\DisableRestApi\Settings;
 use BinaryTemplar\DisableRestApi\What_Changed;
 
 /**
- * Route catalog tests ("Endpoint list from a REST request").
+ * Route catalog tests: the endpoint list, fetched from a REST request.
  */
 class Test_Route_Catalog extends WP_UnitTestCase {
 

@@ -12,8 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The words the tabs use for routes (Rules tab details and raw route patterns): a
- * group is a namespace, a family a prefix, and an endpoint's placeholders are chips.
+ * The words the tabs use for routes: a group is a namespace, a family a prefix, and an endpoint's
+ * placeholders are chips.
  */
 final class Route_Names {
 

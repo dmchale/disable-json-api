@@ -74,7 +74,7 @@ class Test_Overview_Tab extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Picking the preset already in use writes nothing and says so (6.6: a save that changes nothing).
+	 * Picking the preset already in use writes nothing and says so.
 	 */
 	public function test_visitor_preset_unchanged_says_nothing_saved() {
 		update_option( Settings::OPTION, Settings::defaults() );

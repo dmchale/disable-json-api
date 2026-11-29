@@ -11,8 +11,7 @@ use BinaryTemplar\DisableRestApi\Settings;
 
 /**
  * Dispatch guard tests, through core's REST server with the strict default settings unless a test
- * stores its own (logged-out users denied everything, every role unmanaged). See spec 2 and 3,
- * internal dispatch policy, denial response, rules model 1 and 2e.
+ * stores its own (logged-out users denied everything, every role unmanaged).
  *
  * Tests never define REST_REQUEST, so every dispatch here is "internal"; the opt-in filter
  * stands in for a real REST HTTP request.
@@ -138,8 +137,7 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 	}
 
 	/**
-	 * On a fresh install, logged-out users are denied the user endpoints and nothing else
-	 * (rules model 1, fresh-install default).
+	 * On a fresh install, logged-out users are denied the user endpoints and nothing else.
 	 */
 	public function test_fresh_install_denies_only_user_endpoints() {
 		$this->check_all();
@@ -151,7 +149,7 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A path that matches no route gets the same denial, not a 404 (2e).
+	 * A path that matches no route gets the same denial, not a 404.
 	 */
 	public function test_no_route_denied_not_404() {
 		$this->check_all();
@@ -159,7 +157,7 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The API index follows the role's default, ignoring a stored rule, and its denials aren't logged (6.4).
+	 * The API index follows the role's default, ignoring a stored rule, and its denials aren't logged.
 	 */
 	public function test_index_follows_default_and_isnt_logged() {
 		$this->check_all();
@@ -454,7 +452,7 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 	}
 
 	/**
-	 * `_embed` sub-requests are checked: the 1.x author leak (spec 3).
+	 * `_embed` sub-requests are checked: the 1.x author leak.
 	 */
 	public function test_embed_checked() {
 		self::factory()->post->create( array( 'post_author' => self::factory()->user->create() ) );
@@ -479,7 +477,7 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The batch endpoint itself always passes, with no rule for it, and each sub-request is checked (spec 3, 6.4).
+	 * The batch endpoint itself always passes, with no rule for it, and each sub-request is checked.
 	 */
 	public function test_batch_sub_requests_checked() {
 		$this->check_all();
@@ -506,7 +504,7 @@ class Test_Dispatch_Guard extends WP_UnitTestCase {
 	}
 
 	/**
-	 * If core's matcher fails, the request is denied (2d safeguard).
+	 * If core's matcher fails, the request is denied, as a safeguard.
 	 */
 	public function test_matcher_failure_denied() {
 		$this->check_all();

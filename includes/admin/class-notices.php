@@ -12,10 +12,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Notices for users who can change these settings, and their per-user dismissal
- * ("Prominent upgrade warning": a nonce'd link that works without JavaScript, upgraded with
- * admin-ajax; dismissals in user meta, so each admin dismisses for themselves). Only lockdown and a
- * 1.x site's upgrade notice show on every admin page; the rest only on our page (shown_here()).
+ * Notices for users who can change these settings, and their per-user dismissal (a nonce'd link that
+ * works without JavaScript, upgraded with admin-ajax; dismissals in user meta, so each admin
+ * dismisses for themselves). Only lockdown and a 1.x site's upgrade notice show on every admin page;
+ * the rest only on our page (shown_here()).
  */
 final class Notices {
 
@@ -46,7 +46,7 @@ final class Notices {
 	}
 
 	/**
-	 * Whether the current user should see the lockdown notice: it can't be dismissed (6.6).
+	 * Whether the current user should see the lockdown notice: it can't be dismissed.
 	 *
 	 * @return bool
 	 */
@@ -96,7 +96,7 @@ final class Notices {
 	/**
 	 * The pending notices this admin page shows. Our page shows them all (the telemetry invitation is
 	 * printed by its tab); other admin pages only the upgrade notice of a site carried over from 1.x,
-	 * whose behavior changed without anyone choosing it ("Prominent upgrade warning").
+	 * whose behavior changed without anyone choosing it.
 	 *
 	 * @return array
 	 */
@@ -136,7 +136,7 @@ final class Notices {
 
 	/**
 	 * Prints a warning while something is hooked to the deprecated `dra_allow_rest_api`, naming what,
-	 * since core's own notice needs WP_DEBUG (back-compat filter surface). Not dismissible:
+	 * since core's own notice needs WP_DEBUG. Not dismissible:
 	 * it goes once nothing uses the filter.
 	 *
 	 * Shortcut: only sees callbacks added on every page load, not ones added during REST requests only.
@@ -261,9 +261,8 @@ final class Notices {
 	}
 
 	/**
-	 * Prints the post-upgrade notice, worded by how this site started on 2.0 ("Prominent
-	 * upgrade warning"): its 1.x settings carried over, 1.x data that couldn't be (7.9, 7.10), or a
-	 * fresh install. Shown until each admin dismisses it, so the automatic migration is never silent.
+	 * Prints the post-upgrade notice, worded by how this site started on 2.0: its 1.x settings
+	 * carried over, 1.x data that couldn't be, or a fresh install. Shown until each admin dismisses it, so the automatic migration is never silent.
 	 *
 	 * @param string $key     Notice key.
 	 * @param string $version Version.
@@ -312,7 +311,7 @@ final class Notices {
 
 	/**
 	 * Prints the lockdown notice: what happened, who's blocked, where the unusable settings are kept,
-	 * and how to fix it (6.6). Red, since it's a real problem, and not dismissable.
+	 * and how to fix it. Red, since it's a real problem, and not dismissable.
 	 */
 	private static function render_lockdown() {
 		$unusable = Settings::unusable();
@@ -379,7 +378,7 @@ final class Notices {
 	}
 
 	/**
-	 * What the plugin is using instead (6.6, fallback order).
+	 * What the plugin is using instead.
 	 *
 	 * @param array $unusable Settings::unusable().
 	 * @return string

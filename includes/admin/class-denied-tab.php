@@ -12,8 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Lists the denied log ("Denied tab details"): signed-in users first and in full, since
- * a blocked signed-in user is more likely real breakage, then logged-out visitors, 10 per page.
+ * Lists the denied log: signed-in users first and in full, since a blocked signed-in user is more
+ * likely real breakage, then logged-out visitors, 10 per page.
  */
 final class Denied_Tab {
 

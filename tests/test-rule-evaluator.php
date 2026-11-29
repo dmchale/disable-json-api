@@ -8,7 +8,7 @@
 use BinaryTemplar\DisableRestApi\Rule_Evaluator;
 
 /**
- * Rule evaluator tests: one role's rules against a matched route. See rules model 2a–2e, 3, 6.
+ * Rule evaluator tests: one role's rules against a matched route.
  */
 class Test_Rule_Evaluator extends WP_UnitTestCase {
 
@@ -128,7 +128,7 @@ class Test_Rule_Evaluator extends WP_UnitTestCase {
 
 	/**
 	 * The API index takes no rules, even stored ones: the default decides. Other routes with no
-	 * namespace take route rules only, else the default (6.4).
+	 * namespace take route rules only, else the default.
 	 */
 	public function test_route_without_namespace() {
 		$rules = array(
@@ -152,7 +152,7 @@ class Test_Rule_Evaluator extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A path that matches no route gets the default: denied for managed roles (2e).
+	 * A path that matches no route gets the default: denied for managed roles.
 	 */
 	public function test_no_route_gets_default() {
 		$this->assertFalse( Rule_Evaluator::is_allowed( array( 'default' => false ), null, null ) );

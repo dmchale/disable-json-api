@@ -12,8 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Most specific rule wins: route, then longest prefix, then namespace, then the role's default
- * (rules model 2a–2e, 3, prefix rules, 6.4).
+ * Most specific rule wins: route, then longest prefix, then namespace, then the role's default.
  */
 final class Rule_Evaluator {
 
@@ -68,7 +67,7 @@ final class Rule_Evaluator {
 	 * @return array|null array( level, key ).
 	 */
 	private static function most_specific( array $rules, $route, $route_namespace ) {
-		// The API index takes no rules, stored ones included: the role's default decides (6.4).
+		// The API index takes no rules, stored ones included: the role's default decides.
 		if ( '/' === $route ) {
 			return null;
 		}
@@ -77,7 +76,7 @@ final class Rule_Evaluator {
 			return array( 'routes', $route );
 		}
 
-		// Other routes with no namespace take route rules only (6.4).
+		// Other routes with no namespace take route rules only.
 		if ( '' === $route_namespace ) {
 			return null;
 		}

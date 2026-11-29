@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Most permissive role wins (multi-role precedence, rules model 1, 6.2, 6.6).
+ * Most permissive role wins.
  * Multisite super admins aren't handled here; the dispatch hook lets them through first.
  */
 final class Access {
@@ -28,7 +28,7 @@ final class Access {
 	 * @return bool
 	 */
 	public static function is_allowed( array $settings, array $roles, $route, $route_namespace ) {
-		// Only a wrapper: each request inside a batch is judged on its own (spec 3, 6.4).
+		// Only a wrapper: each request inside a batch is judged on its own.
 		if ( '/batch/v1' === $route ) {
 			return true;
 		}

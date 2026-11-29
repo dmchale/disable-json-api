@@ -9,7 +9,6 @@ use BinaryTemplar\DisableRestApi\Access;
 
 /**
  * Access tests: most-permissive-wins across roles, logged-out and role-less users, unmanaged roles.
- * See multi-role precedence, rules model 1, 6.2, 6.6.
  */
 class Test_Access extends WP_UnitTestCase {
 

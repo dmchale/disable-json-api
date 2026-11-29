@@ -12,7 +12,7 @@ use BinaryTemplar\DisableRestApi\Telemetry;
 use BinaryTemplar\DisableRestApi\Telemetry_Tab;
 
 /**
- * Telemetry tests ("Opt-in usage telemetry").
+ * Telemetry tests.
  */
 class Test_Telemetry extends WP_UnitTestCase {
 

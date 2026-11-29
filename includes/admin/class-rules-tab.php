@@ -12,10 +12,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * One role at a time, picked from a dropdown, with its default always on top
- * ("Admin screen: structure", Rules tab details). The page is one
- * form, saved from the bar at the bottom. Below the default, one group (namespace) of rules per
- * page load, so the form stays small on big sites.
+ * One role at a time, picked from a dropdown, with its default always on top. The page is one form,
+ * saved from the bar at the bottom. Below the default, one group (namespace) of rules per page load,
+ * so the form stays small on big sites.
  */
 final class Rules_Tab {
 
@@ -125,7 +124,7 @@ final class Rules_Tab {
 		$visitors = self::VISITORS === $role;
 
 		$settings = Settings::load();
-		// Adding one role to a malformed list would leave every other role unmanaged, with full access (6.7).
+		// Adding one role to a malformed list would leave every other role unmanaged, with full access.
 		if ( ! $visitors && ! is_array( $settings['roles'] ?? null ) ) {
 			wp_die( esc_html__( 'The stored settings are damaged, so this change was not saved.', 'disable-json-api' ), 500 );
 		}
@@ -139,7 +138,7 @@ final class Rules_Tab {
 		if ( ! isset( $_POST['dra_complete'] ) ) {
 			wp_die( esc_html__( 'Not all of your changes reached the server, so nothing was saved. Your host limits how many form fields a page can send (max_input_vars). Try again with JavaScript turned on, which sends only what changed.', 'disable-json-api' ), 400 );
 		}
-		// Only rules the page could show are read, so nothing else is ever written (6.3); rules for endpoints
+		// Only rules the page could show are read, so nothing else is ever written; rules for endpoints
 		// that are gone (inactive ones) stay as stored.
 		$groups = self::groups();
 		foreach ( $groups as $slug => $routes ) {
@@ -225,7 +224,7 @@ final class Rules_Tab {
 	}
 
 	/**
-	 * A rule's form key: a route pattern can't go in a field name, since PHP reads `[`/`]` there (6.3).
+	 * A rule's form key: a route pattern can't go in a field name, since PHP reads `[`/`]` there.
 	 *
 	 * @param string $key Route or prefix.
 	 * @return string
@@ -235,8 +234,8 @@ final class Rules_Tab {
 	}
 
 	/**
-	 * The site's routes by group (namespace from core's record, 2c), biggest first. Routes with no
-	 * namespace (`/`, `/batch/v1`) aren't listed: they have no rules to set (6.4).
+	 * The site's routes by group (namespace from core's record), biggest first. Routes with no
+	 * namespace (`/`, `/batch/v1`) aren't listed: they have no rules to set.
 	 *
 	 * @return array Namespace => route patterns.
 	 */
@@ -350,7 +349,7 @@ final class Rules_Tab {
 			return;
 		}
 
-		// Logged-out visitors are always managed (a missing entry denies them, 6.7); an unconfigured role has no default picked.
+		// Logged-out visitors are always managed (a missing entry denies them); an unconfigured role has no default picked.
 		$rules = $visitors ? ( $settings['logged_out'] ?? null ) : ( $roles[ $role ] ?? null );
 		$mode  = ! $visitors && ! isset( $roles[ $role ] ) ? '' : self::mode( $rules );
 		$kept  = 0;
@@ -456,8 +455,8 @@ final class Rules_Tab {
 	}
 
 	/**
-	 * Prints the group list and the picked group's rules. Statuses show
-	 * the saved rules; admin.js updates them as choices change.
+	 * Prints the group list and the picked group's rules. Statuses show the saved rules; admin.js
+	 * updates them as choices change.
 	 *
 	 * @param array  $rules One role's stored rules (a default is saved).
 	 * @param string $role  Who is shown.

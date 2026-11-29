@@ -12,9 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * `disable_rest_api_preferences` ("Naming"): kept apart from the rules so restoring a
- * revision never rolls them back, and autoloaded since it holds a few small values that a denied
- * request needs. The Settings tab edits them; each value's owner validates what it reads.
+ * `disable_rest_api_preferences`: kept apart from the rules so restoring a revision never rolls them
+ * back, and autoloaded since it holds a few small values that a denied request needs. The Settings tab edits them; each value's owner validates what it reads.
  */
 final class Preferences {
 

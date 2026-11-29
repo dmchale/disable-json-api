@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The fail-closed report ("What changed" tab). For each role 1.x managed (default deny),
+ * The fail-closed report. For each role 1.x managed (default deny),
  * the site's endpoints minus that role's 1.x snapshot are what 1.x let through and 2.0 blocks. The
  * list is frozen the first time it's worked out; each entry's state is then read from the settings:
  * allowed again (the rules allow it now, wherever that was done), kept blocked (stored beside the
@@ -39,7 +39,7 @@ final class What_Changed {
 		if ( ! is_array( $old ) || ! is_array( $old['roles'] ?? null ) ) {
 			return array();
 		}
-		// Endpoints with no group have no setting (6.4), so they can't be allowed again.
+		// Endpoints with no group have no setting, so they can't be allowed again.
 		$routes = array_filter( $routes, 'strlen' );
 
 		$lists = array();
@@ -50,7 +50,7 @@ final class What_Changed {
 			if ( ( is_array( $entry ) && true === ( $entry['default_allow'] ?? null ) ) || ( Rules_Tab::VISITORS !== $who && ! in_array( $slug, $roles, true ) ) ) {
 				continue;
 			}
-			// Every route that existed at the last 1.x save is a key, allowed or not (1.x stored them esc_html()-encoded, 6.3).
+			// Every route that existed at the last 1.x save is a key, allowed or not (1.x stored them esc_html()-encoded).
 			$snapshot = array();
 			foreach ( is_array( $entry['allow_list'] ?? null ) ? $entry['allow_list'] : array() as $key => $allowed ) {
 				$snapshot[ htmlspecialchars_decode( (string) $key, ENT_QUOTES ) ] = true;

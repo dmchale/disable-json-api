@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Asks core's own matcher, so the route we judge is the route WordPress runs (rules model 2d).
+ * Asks core's own matcher, so the route we judge is the route WordPress runs.
  */
 final class Route_Matcher {
 

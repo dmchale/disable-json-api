@@ -12,9 +12,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The settings page under Settings, with its tabs ("Admin screen: structure"). Same
- * menu location, slug and capability as 1.x, so bookmarks keep working. Owns the page frame; each
- * tab's content and form handling lives in its own class under includes/admin/.
+ * The settings page under Settings, with its tabs. Same menu location, slug and capability as 1.x,
+ * so bookmarks keep working. Owns the page frame; each tab's content and form handling lives in its
+ * own class under includes/admin/.
  */
 final class Admin {
 
@@ -80,7 +80,7 @@ final class Admin {
 
 	/**
 	 * Prints the message the redirect asked for, if it's one of the tab's own; anything else shows nothing.
-	 * Messages are fixed texts chosen by key, never text from the URL (status text is chosen).
+	 * Messages are fixed texts chosen by key, never text from the URL.
 	 *
 	 * @param array $notices The tab's messages: key => array( text, type ), type as for wp_admin_notice().
 	 */
@@ -169,7 +169,7 @@ final class Admin {
 
 	/**
 	 * A friendly term as a small dashed button that reveals the technical detail behind it on hover,
-	 * keyboard focus and tap (raw route patterns: the same chip, not a hover-only tooltip).
+	 * keyboard focus and tap, rather than a hover-only tooltip.
 	 *
 	 * @param string $label  Friendly text shown in the sentence.
 	 * @param string $detail Technical detail it reveals, e.g. a capability or a route pattern.
@@ -205,9 +205,9 @@ final class Admin {
 	 * @return array
 	 */
 	public static function tabs() {
-		// After a 1.x upgrade, while anything is left to review ("What changed" tab).
+		// After a 1.x upgrade, while anything is left to review: the What changed tab.
 		$changed = What_Changed::to_review() ? array( 'changed' => __( 'What changed', 'disable-json-api' ) ) : array();
-		// While any stored rule matches no endpoint ("Inactive rules" tab).
+		// While any stored rule matches no endpoint: the Inactive rules tab.
 		$inactive = Inactive_Rules_Tab::counts()[0] ? array( 'inactive' => __( 'Inactive rules', 'disable-json-api' ) ) : array();
 		return array(
 			'overview' => __( 'Overview', 'disable-json-api' ),

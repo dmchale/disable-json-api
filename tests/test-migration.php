@@ -8,7 +8,7 @@
 use BinaryTemplar\DisableRestApi\Migration;
 
 /**
- * Migration tests (rules model 7).
+ * Migration tests.
  */
 class Test_Migration extends WP_UnitTestCase {
 
@@ -112,7 +112,7 @@ class Test_Migration extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A real role called `none` keeps the logged-out rules it had in 1.x (7.11).
+	 * A real role called `none` keeps the logged-out rules it had in 1.x.
 	 */
 	public function test_real_none_role_keeps_logged_out_rules() {
 		$old = $this->old(
@@ -131,7 +131,7 @@ class Test_Migration extends WP_UnitTestCase {
 	}
 
 	/**
-	 * No managed roles still stores an explicit empty roles list (6.7).
+	 * No managed roles still stores an explicit empty roles list.
 	 */
 	public function test_roles_always_stored() {
 		$migrated = $this->migrate(
@@ -141,7 +141,7 @@ class Test_Migration extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Broken entries fail closed for that entry only: managed, nothing allowed (6.6, 7.10).
+	 * Broken entries fail closed for that entry only: managed, nothing allowed.
 	 * That includes no allow_list (1.x allowed every route) and 1.x-truthy non-true values.
 	 *
 	 * @dataProvider broken_entries
@@ -199,7 +199,7 @@ class Test_Migration extends WP_UnitTestCase {
 	}
 
 	/**
-	 * No `none` entry: logged-out users are managed with nothing allowed (point 7, shape A shim).
+	 * No `none` entry: logged-out users are managed with nothing allowed.
 	 */
 	public function test_missing_none_fails_closed() {
 		$migrated = $this->migrate( $this->old( array( 'editor' => array( 'default_allow' => true ) ) ) );
@@ -207,7 +207,7 @@ class Test_Migration extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Not a usable 1.6+ option: null, so the caller uses fresh defaults (7.10).
+	 * Not a usable 1.6+ option: null, so the caller uses fresh defaults.
 	 *
 	 * @dataProvider unusable_options
 	 *

@@ -12,8 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The Settings tab ("Settings tab details"): "Settings that couldn't be used" (6.6) at
- * the top while that backup exists, Preferences, and History.
+ * The Settings tab: "Settings that couldn't be used" at the top while that backup exists,
+ * Preferences, and History.
  */
 final class Settings_Tab {
 
@@ -83,7 +83,7 @@ final class Settings_Tab {
 
 	/**
 	 * The settings "Reset to defaults" stores: the fresh-install rules, keeping how the site started
-	 * (the migration record, which 7.8's re-import check needs, and the install date). Rules only;
+	 * (the migration record, which the re-import check needs, and the install date). Rules only;
 	 * preferences, telemetry and the denied log are separate options and don't change.
 	 *
 	 * @return array
@@ -93,9 +93,9 @@ final class Settings_Tab {
 	}
 
 	/**
-	 * The export file ("Settings tab details": Export filename): its name and its JSON. The file carries the plugin
-	 * version, the schema and when it was exported, which import reads, never the name. Rules only:
-	 * the migration record and install date belong to this site, so they stay out.
+	 * The export file: its name and its JSON. The file carries the plugin version, the schema and when
+	 * it was exported, which import reads, never the name. Rules only: the migration record and
+	 * install date belong to this site, so they stay out.
 	 *
 	 * @param int $now Unix time.
 	 * @return array array( filename, contents ).
@@ -163,10 +163,10 @@ final class Settings_Tab {
 	}
 
 	/**
-	 * An imported file's rules with only what the plugin stores (6.1-6.3): a schema, the logged-out
+	 * An imported file's rules with only what the plugin stores: a schema, the logged-out
 	 * rules and each role's, every entry keeping only true/false defaults and text-keyed true/false
 	 * rules. Null when they can't be used. A tampered file can't add anything else, and whatever is
-	 * dropped fails closed, as everywhere (6.7).
+	 * dropped fails closed, as everywhere.
 	 *
 	 * @param array $raw The file's settings.
 	 * @return array|null
@@ -312,7 +312,7 @@ final class Settings_Tab {
 	}
 
 	/**
-	 * Handles the Preferences form. An invalid revisions count refuses the whole save (6.6: refused,
+	 * Handles the Preferences form. An invalid revisions count refuses the whole save (refused,
 	 * never clamped), and a save that changes nothing writes nothing.
 	 */
 	public static function handle_preferences() {
@@ -387,7 +387,7 @@ final class Settings_Tab {
 	}
 
 	/**
-	 * Handles Delete: removes the backup, and with it the record the restore notice reads (6.6).
+	 * Handles Delete: removes the backup, and with it the record the restore notice reads.
 	 */
 	public static function handle_delete_unusable() {
 		check_admin_referer( self::DELETE_UNUSABLE );
@@ -502,7 +502,7 @@ final class Settings_Tab {
 	}
 
 	/**
-	 * History's rows, newest first ("Settings tab details"): one per numbered version,
+	 * History's rows, newest first: one per numbered version,
 	 * from the one in use down to the oldest kept, each with how it was made and what that changed.
 	 *
 	 * @return array[] Each array( 'n' => version number, 'at' => time or null, 'by' => text, 'changes' => lines of text ).
@@ -510,7 +510,7 @@ final class Settings_Tab {
 	public static function history_rows() {
 		$versions = array( Settings::current_version() + array( 'settings' => Settings::load() ) );
 		foreach ( Settings::revisions() as $revision ) {
-			// The version this save made isn't kept when it couldn't be used later (6.6): show it, unreadable.
+			// The version this save made isn't kept when it couldn't be used later: show it, unreadable.
 			if ( end( $versions )['n'] > $revision['n'] + 1 ) {
 				$versions[] = array(
 					'n'      => $revision['n'] + 1,
@@ -692,7 +692,7 @@ final class Settings_Tab {
 	}
 
 	/**
-	 * The "Automatic" row's text: what replaced the settings that couldn't be used (6.6).
+	 * The "Automatic" row's text: what replaced the settings that couldn't be used.
 	 *
 	 * @param array $unusable Settings::unusable().
 	 * @return string
