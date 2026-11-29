@@ -1,11 +1,19 @@
 # Disable REST API
 
+> **Heads up: 1.x is no longer maintained.** I've rebuilt the plugin from scratch as 2.0, and it's in alpha on the
+> [v2.0 branch](https://github.com/dmchale/disable-json-api/tree/v2.0). Your 1.x settings carry over automatically,
+> but some things behave differently on purpose (new endpoints stay blocked until you allow them, for one), so read
+> the [changelog](https://github.com/dmchale/disable-json-api/blob/v2.0/readme.txt) before trying it on a site you care about.
+> **[Download the 2.0 alpha](https://github.com/dmchale/disable-json-api/releases/tag/2.0-alpha)** and install it over
+> 1.x like any plugin update. If you find a problem, please open an issue against 2.0.
+> Cheers!
+
 [![Code Climate](https://codeclimate.com/github/dmchale/disable-json-api/badges/gpa.svg)](https://codeclimate.com/github/dmchale/disable-json-api) [![Codacy Badge](https://app.codacy.com/project/badge/Grade/9d636a2e10534acc98531cde0625a7e7)](https://www.codacy.com/gh/dmchale/disable-json-api/dashboard?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=dmchale/disable-json-api&amp;utm_campaign=Badge_Grade)
 
-** This is the public repository for the latest DEVELOPMENT copy of the plugin. There is absolutely no guarantee, 
-express or implied, that the code you find here is a stable build. For official releases, please see the 
-WordPress repository at https://wordpress.org/plugins/disable-json-api/ **
-  
+**This is the public repository for the latest DEVELOPMENT copy of the plugin. There is absolutely no guarantee,
+express or implied, that the code you find here is a stable build. For official releases, please see the
+WordPress repository at https://wordpress.org/plugins/disable-json-api/**
+
 Disable the use of the REST API on your website to unauthenticated users, with the freedom to enable individual
 routes as desired. Manage route access for logged-in users based on their User Role.
 
