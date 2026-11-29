@@ -53,7 +53,7 @@ Then a WooCommerce store, the realistic large site (its latest release; WooComme
 ddev exec --dir $D bin/woocommerce-test.sh
 ```
 
-Then the real 1.8 → 2.x upgrade, on a throwaway single site and a two-site network (network-activated, and active on one site only) with the same WordPress version (both update paths: Update now on the Plugins page, and a background auto-update), ending with deleting the plugin and checking nothing is left behind on any site:
+Then the real 1.8 → 2.x upgrade, on a throwaway single site and a two-site network (network-activated, and active on one site only) with the same WordPress version (all three update paths: Update now on the Plugins page, uploading the release zip with "Replace current with uploaded", and a background auto-update), ending with deleting the plugin and checking nothing is left behind on any site:
 
 ```bash
 ddev exec --dir $D bin/upgrade-test.sh

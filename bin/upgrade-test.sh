@@ -2,9 +2,10 @@
 # A real 1.8 → 2.0 upgrade, the way a site gets it: 1.8 from wordpress.org, rules saved through its own
 # settings page, then this working tree (minus .distignore) offered as an update. Runs on a single site,
 # on a two-site network with 1.8 network-activated (different rules on each site), and on a network with
-# 1.8 active on site 2 only, each through both
-# update paths: Update now on the Plugins page (WordPress deactivates the plugin, then reactivates it) and
-# a background auto-update from cron (the plugin stays active throughout). Ends with What changed's
+# 1.8 active on site 2 only, each through all three
+# update paths: Update now on the Plugins page (WordPress deactivates the plugin, then reactivates it),
+# uploading the release zip with "Replace current with uploaded", as from a GitHub release (the plugin stays
+# active), and a background auto-update from cron (the plugin stays active throughout). Ends with What changed's
 # Allow all button, then deletes the plugin and checks nothing is left behind on any site.
 # Run inside ddev, after the matrix passes:
 #   ddev exec --dir /var/www/html/wp-content/plugins/disable-json-api bin/upgrade-test.sh
@@ -36,10 +37,9 @@ trap 'cleanup; rm -rf "$TMP"' EXIT
 cleanup 2> /dev/null # Leftovers from a run that was killed.
 TMP=$(mktemp -d)
 
-# The working tree as a release zip, built once.
-mkdir -p "$TMP/pkg/disable-json-api"
-rsync -a --exclude-from=.distignore ./ "$TMP/pkg/disable-json-api/"
-(cd "$TMP/pkg" && zip -qr disable-json-api.zip disable-json-api && rm -rf disable-json-api)
+# The working tree as a release zip, built once by the same script as the GitHub release's zip.
+mkdir -p "$TMP/pkg"
+cp "$(TMPDIR=$TMP bin/build-zip.sh)" "$TMP/pkg/disable-json-api.zip" || exit 1
 
 # check NAME CONDITION...: prints ok or FAIL, never stops.
 check() {
@@ -239,6 +239,23 @@ update_now() {
 	[ -n "$iframe" ] && curl -s -b "$ADMIN" -o /dev/null "$(absolute "$admin" "$iframe")"
 }
 
+# Plugins › Add New › Upload Plugin with the release zip, then "Replace current with uploaded", as an admin
+# installing a GitHub release does. WordPress swaps the files without deactivating the plugin.
+upload() {
+	local admin="$URL/wp-admin" nonce link
+	[ -n "$MULTI" ] && admin="$URL/wp-admin/network"
+	rm -f "$TMP/debug.log"
+	sleep 3 # Lets PHP's opcache notice that 1.8's files were just put back.
+	ADMIN=$(cookies admin) # restore_18's database import dropped the old login session.
+	nonce=$(curl -s -b "$ADMIN" "$admin/plugin-install.php?tab=upload" | grep -o 'name="_wpnonce" value="[^"]*"' | head -1 | cut -d'"' -f4)
+	curl -s -b "$ADMIN" -o "$TMP/upload.html" -F "_wpnonce=$nonce" -F "pluginzip=@$TMP/pkg/disable-json-api.zip" "$admin/update.php?action=upload-plugin"
+	link=$(grep -o 'href="[^"]*overwrite=update-plugin[^"]*"' "$TMP/upload.html" | head -1 | cut -d'"' -f2)
+	check "$1, upload: WordPress offers to replace 1.8 with it" [ -n "$link" ]
+	curl -s -b "$ADMIN" -o "$TMP/upload.html" "$(absolute "$admin" "$link")"
+	check "$1, upload: WordPress reports it updated" grep -q 'Plugin updated successfully' "$TMP/upload.html"
+	check "$1, upload: one copy of the plugin, not a second beside 1.8" [ "$(find "$P/wp-content/plugins" -maxdepth 1 -name 'disable-json-api*' | wc -l)" = 1 ]
+}
+
 auto_update() {
 	tw option update dra_test_auto_update 1 --quiet
 	tw option delete auto_updater.lock --quiet 2> /dev/null
@@ -248,7 +265,8 @@ auto_update() {
 	sleep 3 # Lets PHP's opcache notice that 1.8's files were just replaced.
 	curl -s -o /dev/null --max-time 120 "$URL/wp-cron.php?doing_wp_cron=$(date +%s)"
 	for _ in $(seq 30); do
-		[ "$(tw plugin get disable-json-api --field=version)" = "$NEW_VERSION" ] && break
+		# The new files land before the updater finishes; the site answers 503 until .maintenance goes.
+		[ "$(tw plugin get disable-json-api --field=version)" = "$NEW_VERSION" ] && [ ! -e "$P/.maintenance" ] && break
 		sleep 2
 	done
 }
@@ -354,6 +372,9 @@ for mode in single network site; do
 	build "$mode"
 	update_now "$mode"
 	after_upgrade "$mode, update now"
+	restore_18
+	upload "$mode"
+	after_upgrade "$mode, upload"
 	restore_18
 	auto_update
 	after_upgrade "$mode, auto-update"
