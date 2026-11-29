@@ -9,7 +9,10 @@ slug=disable-json-api
 build=/tmp/plugin-check-build/$slug
 rm -rf "$build"
 mkdir -p "$build"
-rsync -a --exclude-from=.distignore ./ "$build/"
+# A clone can keep more exclusions of its own in .git/info/distignore, uncommitted.
+extra=()
+[ -f .git/info/distignore ] && extra=(--exclude-from=.git/info/distignore)
+rsync -a --exclude-from=.distignore "${extra[@]}" ./ "$build/"
 
 echo "Release copy: $build"
 find "$build" -type f | sed "s|^$build/|  |" | sort
