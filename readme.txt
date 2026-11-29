@@ -52,7 +52,7 @@ Open the Denied tab on the plugin's settings page. It lists the endpoints that w
 
 = I'm upgrading from 1.x. What happens to my settings? =
 
-They carry over automatically. 2.0 saves your rules in a new format and leaves the 1.x settings untouched, so if you need to go back to 1.x, your old settings are still there and work exactly as before.
+They carry over automatically. 2.0 saves your rules in a new format and leaves the 1.x settings untouched, so if you need to go back to 1.x, your old settings are still there and work exactly as before. 1.x is no longer maintained, though, and gets no further updates.
 
 2.0 changes some of the plugin's behavior on purpose, most importantly that new endpoints stay blocked for managed roles instead of being allowed. The changelog lists every change that may affect your site. After the upgrade, a notice links to the What changed tab, which lists the endpoints your 1.x rules allowed that 2.0 now blocks, so you can allow them again or keep them blocked.
 
