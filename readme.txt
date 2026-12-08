@@ -4,7 +4,7 @@ Tags: api, json, REST, rest-api, disable
 Requires at least: 7.0
 Requires PHP: 7.4
 Tested up to: 7.2
-Stable tag: 2.0-alpha
+Stable tag: 2.0.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -103,11 +103,11 @@ The Telemetry tab shows a preview of the report. For how the data is handled and
 1. Overview: what logged-out visitors and each user role can reach.
 2. Rules: allow or block namespaces, families of endpoints and single endpoints.
 3. Denied: what was recently blocked, and for whom.
-4. What changed: after upgrading from 1.x, the endpoints 2.0 now blocks.
+4. Telemetry: opt-in usage sharing. Nothing is sent until you choose to share, and you can preview exactly what would be sent.
 
 == Changelog ==
 
-= 2.0 =
+= 2.0.0 =
 A complete rewrite. Your 1.6+ settings carry over automatically, and the 1.x settings are left untouched in case you need to go back to 1.x. **Some behavior changes on purpose; read the list under "May affect your site" before updating.**
 
 New:
@@ -199,5 +199,5 @@ May affect your site:
 
 == Upgrade Notice ==
 
-= 2.0 =
+= 2.0.0 =
 A rewrite that may change who can reach your REST API. Your rules carry over, but new endpoints now stay blocked for managed roles, and embeds and batch requests are checked. Read the changelog before updating. Afterwards, the What changed tab lists what's now blocked.
