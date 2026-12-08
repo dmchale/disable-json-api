@@ -20,7 +20,7 @@ CELLS=()
 # from, so it's "nightly" (trunk, 7.2-beta5 as of 2026-11-17; installed once, so `ddev restart` picks
 # up a newer trunk). From RC1 on, use the RC's version (e.g. 7.2-RC1), and drop this once "latest"
 # has caught up.
-WP_NEXT=nightly
+WP_NEXT=7.2-RC5
 for php in 7.4 8.0 8.1 8.2 8.3 8.4 8.5; do
 	for wp in 7.0 latest $WP_NEXT; do
 		CELLS+=( "$php $wp" "$php $wp multisite" )

@@ -21,7 +21,7 @@ cd "$(dirname "$0")/.." || exit 1
 P=/var/www/html/dra-upgrade-test
 DB=dra_upgrade_test
 URL="$(wp option get home)/dra-upgrade-test"
-WP_VERSION=$(wp core version)
+WP_VERSION=$(wp core version | sed -E 's/-[0-9]+$//') # a nightly build (7.2-RC5-65922) can't be downloaded; its release (7.2-RC5) can
 NEW_VERSION=$(sed -n 's/^ \* Version: *//p' disable-json-api.php)
 PLUGIN=disable-json-api/disable-json-api.php
 failed=0

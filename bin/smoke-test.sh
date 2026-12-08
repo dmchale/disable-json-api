@@ -38,7 +38,7 @@ if [ -z "${SMOKE_RUN:-}" ]; then
 	nw() { wp --path="$NET" "$@"; }
 	mysql -uroot -proot -h db -e "CREATE DATABASE $NET_DB" || exit 1
 	mkdir -p "$NET"
-	nw core download --version="$(wp core version)" --quiet || exit 1
+	nw core download --version="$(wp core version | sed -E 's/-[0-9]+$//')" --quiet || exit 1
 	nw config create --dbname="$NET_DB" --dbuser=root --dbpass=root --dbhost=db --quiet || exit 1
 	nw core multisite-install --url="$NET_URL" --base=/dra-smoke-network/ --title='Smoke test network' --admin_user=admin --admin_password=admin --admin_email=admin@example.test --skip-email --quiet || exit 1
 	nw site create --slug=site2 --title='Site 2' --quiet
