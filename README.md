@@ -4,9 +4,9 @@
 express or implied, that the code you find here is a stable build. For official releases, please see the
 WordPress repository at https://wordpress.org/plugins/disable-json-api/**
 
-**2.0 is in alpha.** It's a complete rewrite and some behavior changes on purpose. Read the 2.0 changelog in
+**2.0 is out.** It's a complete rewrite and some behavior changes on purpose. Read the 2.0 changelog in
 [readme.txt](readme.txt) before trying it on a site you care about, then
-[download the alpha](https://github.com/dmchale/disable-json-api/releases/tag/2.0-alpha) and install it over 1.x
+[download 2.0.0](https://github.com/dmchale/disable-json-api/releases/tag/2.0.0) and install it over 1.x
 like any plugin update. Your 1.x settings are left untouched, so you
 can go back to 1.x if you need to, but 1.x is no longer maintained and gets no further updates.
 
