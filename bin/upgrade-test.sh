@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A real 1.8 → 2.0 upgrade, the way a site gets it: 1.8 from wordpress.org, rules saved through its own
+# A real 1.8 → 2.0 upgrade, the way a site gets it: 1.8 from its SVN tag, rules saved through its own
 # settings page, then this working tree (minus .distignore) offered as an update. Runs on a single site,
 # on a two-site network with 1.8 network-activated (different rules on each site), and on a network with
 # 1.8 active on site 2 only, each through all three
@@ -40,6 +40,10 @@ TMP=$(mktemp -d)
 # The working tree as a release zip, built once by the same script as the GitHub release's zip.
 mkdir -p "$TMP/pkg"
 cp "$(TMPDIR=$TMP bin/build-zip.sh)" "$TMP/pkg/disable-json-api.zip" || exit 1
+
+# 1.8 comes from its SVN tag: wordpress.org's installer can't serve it (the tag is named v1.8 and there's no 1.8 zip).
+svn export --quiet https://plugins.svn.wordpress.org/disable-json-api/tags/v1.8 "$TMP/v18/disable-json-api" || exit 1
+(cd "$TMP/v18" && zip -qr "$TMP/disable-json-api-1.8.zip" disable-json-api) || exit 1
 
 # check NAME CONDITION...: prints ok or FAIL, never stops.
 check() {
@@ -133,7 +137,7 @@ build() {
 		NAMES=( "single site" )
 		MULTI=
 		ACTIVE=
-		tw plugin install disable-json-api --version=1.8 --activate --quiet || exit 1
+		tw plugin install "$TMP/disable-json-api-1.8.zip" --activate --quiet || exit 1
 	else
 		tw core multisite-install "${install[@]}" --base=/dra-upgrade-test/ || exit 1
 		tw site create --slug=site2 --title='Site 2' --quiet
@@ -148,14 +152,14 @@ build() {
 			ACME+=( 'anon:401 sub:404 con:404 ed:403' )
 			NAMES=( "network site 1" "network site 2" )
 			ACTIVE=--network
-			tw plugin install disable-json-api --version=1.8 --activate-network --quiet || exit 1
+			tw plugin install "$TMP/disable-json-api-1.8.zip" --activate-network --quiet || exit 1
 		else
 			# Active on site 2 only; site 1 never runs it.
 			SITES=( "$URL/site2" )
 			ACME=( 'anon:401 sub:404 con:404 ed:403' )
 			NAMES=( "site 2" )
 			ACTIVE="--url=$URL/site2/"
-			tw plugin install disable-json-api --version=1.8 --quiet || exit 1
+			tw plugin install "$TMP/disable-json-api-1.8.zip" --quiet || exit 1
 			tw plugin activate disable-json-api "$ACTIVE" --quiet || exit 1
 		fi
 	fi
@@ -216,7 +220,7 @@ build() {
 # Back to the 1.8 snapshot: database and plugin files.
 restore_18() {
 	tw db import "$TMP/site-18.sql" --quiet
-	tw plugin install disable-json-api --version=1.8 --force --quiet
+	tw plugin install "$TMP/disable-json-api-1.8.zip" --force --quiet
 }
 
 # --- The two update paths, and the checks after them ---------------------------------------------------
