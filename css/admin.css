@@ -1171,6 +1171,78 @@
 	min-width: 560px;
 }
 
+/* The whole list shows at once (no pager), with the header kept in view under the admin bar as the
+   page scrolls. Not a scrolling box of its own: that would clip the chips' pop-ups (see .dra-scroll). */
+.dra-changed-table thead td,
+.dra-changed-table thead th {
+	position: sticky;
+	top: var(--wp-admin--admin-bar--height, 0px);
+	z-index: 2; /* Above core's row checkboxes (.check-column input is z-index 1), which scroll under it. */
+	background: #fff;
+}
+
+.dra-picked {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+	margin: 10px 0 0;
+}
+
+.dra-changed-table .dra-pick-col {
+	width: 2.2em;
+}
+
+/* After an in-place action: what was done, with Undo for one endpoint. */
+.dra-changed-status {
+	clear: both;
+	margin: 8px 0 0;
+}
+
+.dra-changed-status:empty {
+	display: none;
+}
+
+/* A row on its way out after an in-place action: tinted for what was done, then faded (js/admin.js
+   removes it once LEAVE_MS has passed, so keep the two in step). */
+.dra-changed-table tr.dra-leaving {
+	opacity: 0;
+	transition: opacity 0.4s ease 0.35s;
+}
+
+.dra-changed-table tr.dra-leaving > * {
+	transition: background-color 0.15s;
+}
+
+/* WordPress admin palette, the "5" shades of green, red and blue. */
+.dra-changed-table tr.is-allowed > * {
+	background-color: #b8e6bf;
+}
+
+.dra-changed-table tr.is-kept > * {
+	background-color: #facfd2;
+}
+
+.dra-changed-table tr.is-undone > * {
+	background-color: #c5d9ed;
+}
+
+/* No fade: the tint shows, then the row goes. */
+@media (prefers-reduced-motion: reduce) {
+	.dra-changed-table tr.dra-leaving {
+		opacity: 1;
+	}
+
+	.dra-changed-table tr.dra-leaving,
+	.dra-changed-table tr.dra-leaving > * {
+		transition: none;
+	}
+}
+
+.dra-changed-status.is-error {
+	color: #d63638;
+}
+
 /* Inactive rules: red badge and marked rows while any rule needs checking. */
 .dra-count.is-risky {
 	background: #d63638;

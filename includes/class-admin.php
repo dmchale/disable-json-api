@@ -241,6 +241,30 @@ final class Admin {
 	}
 
 	/**
+	 * Prints a sortable column heading in core's list-table markup.
+	 *
+	 * @param string $label   Heading text.
+	 * @param string $url     Where a click goes: the list sorted by this column, in $next order.
+	 * @param string $current 'asc' or 'desc' when the list is sorted by this column, otherwise ''.
+	 * @param string $next    The order a click gives: 'asc' or 'desc'.
+	 * @param string $classes Extra classes.
+	 * @param string $column  The column's key, for a list that sorts in the browser too (js/admin.js).
+	 */
+	public static function render_sort_heading( $label, $url, $current, $next, $classes = '', $column = '' ) {
+		// Core's classes: "sorted <order>" for the current column, otherwise "sortable" plus the order a click won't give.
+		$class = '' !== $current ? 'sorted ' . $current : 'sortable ' . ( 'asc' === $next ? 'desc' : 'asc' );
+		?>
+		<th scope="col" class="manage-column <?php echo esc_attr( trim( $class . ' ' . $classes ) ); ?>"<?php echo '' !== $current ? ' aria-sort="' . ( 'asc' === $current ? 'ascending' : 'descending' ) . '"' : ''; ?><?php echo '' !== $column ? ' data-dra-sort="' . esc_attr( $column ) . '"' : ''; ?>>
+			<a href="<?php echo esc_url( $url ); ?>">
+				<span><?php echo esc_html( $label ); ?></span>
+				<span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span>
+				<span class="screen-reader-text"><?php echo 'asc' === $next ? esc_html__( 'Sort ascending.', 'disable-json-api' ) : esc_html__( 'Sort descending.', 'disable-json-api' ); ?></span>
+			</a>
+		</th>
+		<?php
+	}
+
+	/**
 	 * Prints a list's pager in core's list-table markup, only when there's more than one page.
 	 *
 	 * @param int      $total    Items in the list.

@@ -14,11 +14,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * The What changed tab: shown after a 1.x migration while anything
  * is left to review. One box per role with changes (logged-out visitors first, then A–Z), each with
- * its own progress, filters, table and pager; one quiet line for the roles where nothing changed.
+ * its own progress, filters and table of every endpoint; one quiet line for the roles where nothing
+ * changed.
  */
 final class What_Changed_Tab {
-
-	const PER_PAGE = 10;
 
 	/**
 	 * The admin-post action, and its nonce action, of every button on the tab.
@@ -26,15 +25,95 @@ final class What_Changed_Tab {
 	const ACT = 'disable_rest_api_changed';
 
 	/**
-	 * Adds the form handler.
+	 * Sortable columns => the order a first click sorts them in. The first is the default.
 	 */
-	public static function register() {
-		add_action( 'admin_post_' . self::ACT, array( self::class, 'handle' ) );
+	const SORTS = array(
+		'group'    => 'asc',
+		'endpoint' => 'asc',
+		'times'    => 'desc',
+	);
+
+	/**
+	 * A box's sort from request args, falling back to the default.
+	 *
+	 * @param array $args $_GET or $_REQUEST.
+	 * @return array array( orderby, order ).
+	 */
+	private static function sort( array $args ) {
+		$orderby = isset( $args['orderby'] ) && is_string( $args['orderby'] ) && isset( self::SORTS[ $args['orderby'] ] ) ? $args['orderby'] : array_key_first( self::SORTS );
+		$order   = isset( $args['order'] ) && in_array( $args['order'], array( 'asc', 'desc' ), true ) ? $args['order'] : self::SORTS[ $orderby ];
+		return array( $orderby, $order );
 	}
 
 	/**
-	 * Handles Allow again, Keep blocked and Undo for one endpoint, and the two bulk actions for one
-	 * role's list. Each is one save, so one History version. Allowing adds an endpoint rule only,
+	 * Query args for a sort: none for the default, so plain links stay plain.
+	 *
+	 * @param array $sort array( orderby, order ).
+	 * @return array
+	 */
+	private static function sort_args( array $sort ) {
+		$default = array_key_first( self::SORTS );
+		return array( $default, self::SORTS[ $default ] ) === $sort ? array() : array(
+			'orderby' => $sort[0],
+			'order'   => $sort[1],
+		);
+	}
+
+	/**
+	 * One entry's value for each sortable column. Also on each row, so js/admin.js sorts the same way:
+	 * by the key, then by endpoint.
+	 *
+	 * @param string $route           Route pattern.
+	 * @param string $route_namespace Its namespace.
+	 * @param array  $times           Route => times blocked.
+	 * @return array Column => value.
+	 */
+	private static function sort_keys( $route, $route_namespace, array $times ) {
+		return array(
+			// Group names mix "oEmbed" with plugin slugs, so case-blind.
+			'group'    => strtolower( Route_Names::group_name( $route_namespace ) ),
+			'endpoint' => Route_Names::route_name( $route ),
+			'times'    => (int) ( $times[ $route ] ?? 0 ),
+		);
+	}
+
+	/**
+	 * A box's entries in display order, ties then by endpoint.
+	 *
+	 * @param array $items Route => array( namespace, state ).
+	 * @param array $sort  array( orderby, order ).
+	 * @param array $times Route => times blocked.
+	 * @return array
+	 */
+	public static function sorted( array $items, array $sort, array $times ) {
+		$keys = array();
+		// Once per entry, not on every comparison: route_name() parses the whole pattern.
+		foreach ( $items as $route => list( $route_namespace ) ) {
+			$key            = self::sort_keys( (string) $route, $route_namespace, $times );
+			$keys[ $route ] = 'endpoint' === $sort[0] ? array( $key['endpoint'] ) : array( $key[ $sort[0] ], $key['endpoint'] );
+		}
+		$sign = 'asc' === $sort[1] ? 1 : -1;
+		uksort(
+			$items,
+			function ( $a, $b ) use ( $keys, $sign ) {
+				return $sign * ( $keys[ $a ] <=> $keys[ $b ] );
+			}
+		);
+		return $items;
+	}
+
+	/**
+	 * Adds the form handler, also for admin-ajax (js/admin.js), which updates the page in place.
+	 */
+	public static function register() {
+		add_action( 'admin_post_' . self::ACT, array( self::class, 'handle' ) );
+		add_action( 'wp_ajax_' . self::ACT, array( self::class, 'handle' ) );
+	}
+
+	/**
+	 * Handles Allow again, Keep blocked and Undo for one endpoint, the same two for the endpoints
+	 * ticked in one role's list, and the two bulk actions for the whole list. Each is one save, so one
+	 * History version. Allowing adds an endpoint rule only,
 	 * never a family or group rule. Only endpoints on that role's list are touched.
 	 */
 	public static function handle() {
@@ -48,35 +127,54 @@ final class What_Changed_Tab {
 		// phpcs:enable
 		$act  = isset( $_REQUEST['do'] ) ? sanitize_key( wp_unslash( $_REQUEST['do'] ) ) : '';
 		$view = isset( $_REQUEST['view'] ) ? sanitize_key( wp_unslash( $_REQUEST['view'] ) ) : '';
+		$sort = self::sort( wp_unslash( $_REQUEST ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sort() only accepts known values.
 		$list = What_Changed::entries()[ $who ] ?? null;
 		$bulk = in_array( $act, array( 'allow_all', 'keep_rest' ), true );
-		if ( ! is_array( $list ) || ( ! $bulk && ! isset( $list[ $route ] ) ) || ! in_array( $act, array( 'allow', 'keep', 'undo', 'allow_all', 'keep_rest' ), true ) ) {
+		$some = in_array( $act, array( 'allow_some', 'keep_some' ), true );
+		if ( ! is_array( $list ) || ( ! $bulk && ! $some && ! isset( $list[ $route ] ) ) || ! in_array( $act, array( 'allow', 'keep', 'undo', 'allow_all', 'keep_rest', 'allow_some', 'keep_some' ), true ) ) {
 			wp_die( esc_html__( 'That endpoint isn\'t on the list any more. Reload the page and try again.', 'disable-json-api' ), 400 );
 		}
+		// phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- matched against the role's list below.
+		$picked = $some && isset( $_REQUEST['routes'] ) && is_array( $_REQUEST['routes'] ) ? array_filter( wp_unslash( $_REQUEST['routes'] ), 'is_string' ) : array();
+		// phpcs:enable
 
-		$settings = Settings::load();
-		$visitors = Rules_Tab::VISITORS === $who;
-		$rules    = $visitors ? ( $settings['logged_out'] ?? null ) : ( $settings['roles'][ $who ] ?? null );
-		$kept     = What_Changed::kept( $settings );
-		$mine     = $kept[ $who ] ?? array();
-		$targets  = $bulk ? array_keys(
-			array_filter(
-				$list,
-				function ( $entry ) {
-					return 'review' === $entry[1];
-				}
+		$settings  = Settings::load();
+		$visitors  = Rules_Tab::VISITORS === $who;
+		$rules     = $visitors ? ( $settings['logged_out'] ?? null ) : ( $settings['roles'][ $who ] ?? null );
+		$kept      = What_Changed::kept( $settings );
+		$mine      = $kept[ $who ] ?? array();
+		$to_review = array_map(
+			'strval',
+			array_keys(
+				array_filter(
+					$list,
+					function ( $entry ) {
+						return 'review' === $entry[1];
+					}
+				)
 			)
-		) : array( $route );
+		);
+		if ( $bulk ) {
+			$targets = $to_review;
+		} elseif ( $some ) {
+			// Only picked endpoints that are still to review: anything else on the request is ignored.
+			$targets = array_values( array_intersect( $to_review, $picked ) );
+			if ( ! $targets ) {
+				self::finish( 'changed-none-picked', $who, $view, $sort );
+			}
+		} else {
+			$targets = array( $route );
+		}
 
 		foreach ( $targets as $target ) {
 			$target = (string) $target;
-			if ( 'allow' === $act || 'allow_all' === $act ) {
+			if ( in_array( $act, array( 'allow', 'allow_all', 'allow_some' ), true ) ) {
 				// A listed endpoint is blocked, so these rules exist (an unmanaged role would allow it).
 				if ( is_array( $rules ) ) {
 					$rules['routes'][ $target ] = true;
 				}
 				$mine = array_diff( $mine, array( $target ) );
-			} elseif ( 'keep' === $act || 'keep_rest' === $act ) {
+			} elseif ( in_array( $act, array( 'keep', 'keep_rest', 'keep_some' ), true ) ) {
 				$mine[] = $target;
 			} elseif ( 'allowed' === $list[ $target ][1] ) {
 				if ( is_array( $rules ) ) {
@@ -109,26 +207,104 @@ final class What_Changed_Tab {
 		}
 
 		$notices = array(
-			'allow'     => 'changed-allowed',
-			'keep'      => 'changed-kept',
-			'undo'      => 'changed-undone',
-			'allow_all' => 'changed-allowed-all',
-			'keep_rest' => 'changed-kept-rest',
+			'allow'      => 'changed-allowed',
+			'keep'       => 'changed-kept',
+			'undo'       => 'changed-undone',
+			'allow_all'  => 'changed-allowed-all',
+			'keep_rest'  => 'changed-kept-rest',
+			'allow_some' => 'changed-allowed-some',
+			'keep_some'  => 'changed-kept-some',
 		);
 		$notice  = Settings::save( $settings, 'changed' ) ? $notices[ $act ] : 'changed-nothing';
-		if ( ! What_Changed::to_review() ) {
-			Admin::redirect( 'changed-done' ); // The tab is gone now.
+		self::finish( $notice, $who, $view, $sort, $targets, in_array( $act, array( 'allow', 'keep' ), true ) ? $route : '' );
+	}
+
+	/**
+	 * Ends an action: back to the box with its message, or, through admin-ajax, the same as JSON for
+	 * js/admin.js to update the box in place. Once nothing is left to review the tab is gone, so both
+	 * go to the Overview.
+	 *
+	 * @param string $notice A key of notices().
+	 * @param string $who    Whose box.
+	 * @param string $view   Filter shown.
+	 * @param array  $sort   Sort shown.
+	 * @param array  $moved  Endpoints the action took out of the filter shown.
+	 * @param string $undo   The endpoint the message offers to undo, or ''.
+	 */
+	private static function finish( $notice, $who, $view, array $sort, array $moved = array(), $undo = '' ) {
+		$done = ! What_Changed::to_review();
+		if ( ! wp_doing_ajax() ) {
+			if ( $done ) {
+				Admin::redirect( 'changed-done' );
+			}
+			$args = array_filter(
+				array(
+					'who'   => rawurlencode( $who ),
+					'view'  => 'review' === $view ? '' : $view,
+					'route' => rawurlencode( $undo ), // For the message's Undo link.
+				)
+			) + self::sort_args( $sort );
+			Admin::redirect( $notice, 'changed', $args, self::anchor( $who ) );
 		}
-		$args = array_filter(
+		if ( $done ) {
+			wp_send_json_success( array( 'reload' => add_query_arg( Admin::NOTICE, 'changed-done', Admin::url() ) ) );
+		}
+		$items  = What_Changed::entries()[ $who ] ?? array();
+		$counts = self::counts( $items );
+		wp_send_json_success(
 			array(
-				'who'   => rawurlencode( $who ),
-				'view'  => 'review' === $view ? '' : $view,
-				'paged' => isset( $_REQUEST['paged'] ) ? absint( $_REQUEST['paged'] ) : '',
-				// For the message's Undo link.
-				'route' => in_array( $act, array( 'allow', 'keep' ), true ) ? rawurlencode( $route ) : '',
+				'message'  => self::notices()[ $notice ][0],
+				'type'     => self::notices()[ $notice ][1],
+				'moved'    => array_values( array_map( 'strval', $moved ) ),
+				'undo'     => $undo,
+				'counts'   => array_map( 'number_format_i18n', $counts ),
+				'progress' => array(
+					'value' => count( $items ) - $counts['review'],
+					'max'   => count( $items ),
+					'text'  => self::progress_text( count( $items ) - $counts['review'], count( $items ) ),
+				),
+				'allowAll' => self::allow_all_label( $counts['review'] ),
+				// Where to go when the filter shown runs empty, which the page can't draw by itself.
+				'url'      => self::url( $who, $view, $sort ),
 			)
 		);
-		Admin::redirect( $notice, 'changed', $args, self::anchor( $who ) );
+	}
+
+	/**
+	 * How many of a box's entries are in each state.
+	 *
+	 * @param array $items Route => array( namespace, state ).
+	 * @return array State => count.
+	 */
+	private static function counts( array $items ) {
+		$counts = array_fill_keys( array_keys( self::views() ), 0 );
+		foreach ( $items as list( , $state ) ) {
+			++$counts[ $state ];
+		}
+		return $counts;
+	}
+
+	/**
+	 * A box's progress line.
+	 *
+	 * @param int $reviewed Reviewed.
+	 * @param int $total    Total.
+	 * @return string
+	 */
+	private static function progress_text( $reviewed, $total ) {
+		/* translators: 1: number reviewed, 2: total */
+		return sprintf( __( '%1$s of %2$s reviewed', 'disable-json-api' ), number_format_i18n( $reviewed ), number_format_i18n( $total ) );
+	}
+
+	/**
+	 * The "Allow all again" button's text.
+	 *
+	 * @param int $count Endpoints to review.
+	 * @return string
+	 */
+	private static function allow_all_label( $count ) {
+		/* translators: %s: number of endpoints */
+		return sprintf( _n( 'Allow %s again', 'Allow all %s again', $count, 'disable-json-api' ), number_format_i18n( $count ) );
 	}
 
 	/**
@@ -146,7 +322,7 @@ final class What_Changed_Tab {
 					'do'     => 'undo',
 					'who'    => rawurlencode( $who ),
 					'route'  => rawurlencode( $route ),
-				),
+				) + self::sort_args( self::sort( wp_unslash( $_GET ) ) ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- keeps the sort shown; sort() only accepts known values.
 				admin_url( 'admin-post.php' )
 			),
 			self::ACT
@@ -170,12 +346,15 @@ final class What_Changed_Tab {
 			$undo = ' <a href="' . esc_url( self::undo_url( $who, $route ) ) . '">' . esc_html__( 'Undo', 'disable-json-api' ) . '</a>';
 		}
 		return array(
-			'changed-allowed'     => array( esc_html__( 'Allowed again.', 'disable-json-api' ) . $undo, 'success' ),
-			'changed-kept'        => array( esc_html__( 'Kept blocked.', 'disable-json-api' ) . $undo, 'success' ),
-			'changed-undone'      => array( esc_html__( 'Undone. It\'s back in To review.', 'disable-json-api' ), 'success' ),
-			'changed-allowed-all' => array( esc_html__( 'Allowed them all again, as one change you can undo from', 'disable-json-api' ) . $history . '.', 'success' ),
-			'changed-kept-rest'   => array( esc_html__( 'Kept the rest blocked, as one change you can undo from', 'disable-json-api' ) . $history . '.', 'success' ),
-			'changed-nothing'     => array( esc_html__( 'Nothing to change: that was already done.', 'disable-json-api' ), 'info' ),
+			'changed-allowed'      => array( esc_html__( 'Allowed again.', 'disable-json-api' ) . $undo, 'success' ),
+			'changed-kept'         => array( esc_html__( 'Kept blocked.', 'disable-json-api' ) . $undo, 'success' ),
+			'changed-undone'       => array( esc_html__( 'Undone. It\'s back in To review.', 'disable-json-api' ), 'success' ),
+			'changed-allowed-all'  => array( esc_html__( 'Allowed them all again, as one change you can undo from', 'disable-json-api' ) . $history . '.', 'success' ),
+			'changed-kept-rest'    => array( esc_html__( 'Kept the rest blocked, as one change you can undo from', 'disable-json-api' ) . $history . '.', 'success' ),
+			'changed-allowed-some' => array( esc_html__( 'Allowed the selected endpoints again, as one change you can undo from', 'disable-json-api' ) . $history . '.', 'success' ),
+			'changed-kept-some'    => array( esc_html__( 'Kept the selected endpoints blocked, as one change you can undo from', 'disable-json-api' ) . $history . '.', 'success' ),
+			'changed-none-picked'  => array( esc_html__( 'Nothing was selected. Tick the endpoints you want first.', 'disable-json-api' ), 'info' ),
+			'changed-nothing'      => array( esc_html__( 'Nothing to change: that was already done.', 'disable-json-api' ), 'info' ),
 		);
 	}
 
@@ -188,18 +367,17 @@ final class What_Changed_Tab {
 	 * @param string $label  Button text.
 	 * @param string $classes Button classes.
 	 * @param string $view    The filter being shown, to come back to.
-	 * @param int    $paged   The page being shown.
+	 * @param array  $sort    The sort being shown, to come back to.
 	 * @return string Escaped HTML.
 	 */
-	private static function form( $who, $act, $route, $label, $classes, $view, $paged ) {
+	private static function form( $who, $act, $route, $label, $classes, $view, array $sort ) {
 		$fields = array(
 			'action' => self::ACT,
 			'do'     => $act,
 			'who'    => $who,
 			'route'  => $route,
 			'view'   => $view,
-			'paged'  => $paged > 1 ? (string) $paged : '',
-		);
+		) + self::sort_args( $sort );
 		$html   = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="dra-inline">';
 		foreach ( array_filter( $fields, 'strlen' ) as $name => $value ) {
 			$html .= '<input type="hidden" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '">';
@@ -234,23 +412,37 @@ final class What_Changed_Tab {
 	}
 
 	/**
-	 * The tab's URL with this box's filter and page, landing on the box.
+	 * The tab's URL with this box's filter and sort, landing on the box.
 	 *
 	 * @param string $who  Whose box.
 	 * @param string $view Filter.
-	 * @param int    $page Page.
+	 * @param array  $sort array( orderby, order ).
 	 * @return string
 	 */
-	private static function url( $who, $view, $page = 1 ) {
+	private static function url( $who, $view, array $sort ) {
 		$args = array_filter(
 			array(
-				'who'   => rawurlencode( $who ),
-				'view'  => 'review' === $view ? '' : $view,
-				'paged' => $page > 1 ? $page : '',
+				'who'  => rawurlencode( $who ),
+				'view' => 'review' === $view ? '' : $view,
 			),
 			'strlen'
-		);
+		) + self::sort_args( $sort );
 		return add_query_arg( $args, Admin::url( 'changed' ) ) . '#' . self::anchor( $who );
+	}
+
+	/**
+	 * Prints one of a box's sortable column headings.
+	 *
+	 * @param string $column A key of SORTS.
+	 * @param string $label  Heading text.
+	 * @param string $who    Whose box.
+	 * @param string $view   Filter shown, kept by the link.
+	 * @param array  $sort   Sort shown: array( orderby, order ).
+	 */
+	private static function render_heading( $column, $label, $who, $view, array $sort ) {
+		$current = $sort[0] === $column;
+		$next    = $current ? ( 'asc' === $sort[1] ? 'desc' : 'asc' ) : self::SORTS[ $column ];
+		Admin::render_sort_heading( $label, self::url( $who, $view, array( $column, $next ) ), $current ? $sort[1] : '', $next, 'times' === $column ? 'dra-num' : '', $column );
 	}
 
 	/**
@@ -296,10 +488,10 @@ final class What_Changed_Tab {
 				return array( Rules_Tab::VISITORS !== $a, self::name( (string) $a, $names ) ) <=> array( Rules_Tab::VISITORS !== $b, self::name( (string) $b, $names ) );
 			}
 		);
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- only picks the filter and page shown.
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only picks the filter and sort shown; sort() only accepts known values.
 		$picked = isset( $_GET['who'] ) ? sanitize_text_field( wp_unslash( $_GET['who'] ) ) : '';
 		$view   = isset( $_GET['view'] ) ? sanitize_key( wp_unslash( $_GET['view'] ) ) : '';
-		$paged  = isset( $_GET['paged'] ) ? absint( $_GET['paged'] ) : 1;
+		$sort   = self::sort( wp_unslash( $_GET ) );
 		// phpcs:enable
 		?>
 		<div class="dra-box dra-intro">
@@ -316,7 +508,7 @@ final class What_Changed_Tab {
 		<?php
 		foreach ( $entries as $who => $items ) {
 			$who = (string) $who;
-			self::render_box( $who, $items, $names, $who === $picked ? $view : '', $who === $picked ? $paged : 1 );
+			self::render_box( $who, $items, $names, $who === $picked ? $view : '', $who === $picked ? $sort : self::sort( array() ) );
 		}
 
 		// Roles 1.x managed where nothing changed: they get a single quiet line.
@@ -344,21 +536,20 @@ final class What_Changed_Tab {
 	}
 
 	/**
-	 * Prints one role's box: what changed, progress, filters, table and pager.
+	 * Prints one role's box: what changed, progress, filters and the whole list in one table, with
+	 * checkboxes to allow or keep blocked several endpoints in one save. No pager: a site can have
+	 * 150+ endpoints here, and paging through them ten at a time was the slow part (issue #58).
 	 *
 	 * @param string $who   Whose list.
 	 * @param array  $items Route => array( namespace, state ).
 	 * @param array  $names Role names.
 	 * @param string $view  Picked filter.
-	 * @param int    $paged Picked page.
+	 * @param array  $sort  Picked sort: array( orderby, order ).
 	 */
-	private static function render_box( $who, array $items, array $names, $view, $paged ) {
-		$views  = self::views();
-		$view   = isset( $views[ $view ] ) ? $view : 'review';
-		$counts = array_fill_keys( array_keys( $views ), 0 );
-		foreach ( $items as list( , $state ) ) {
-			++$counts[ $state ];
-		}
+	private static function render_box( $who, array $items, array $names, $view, array $sort ) {
+		$views    = self::views();
+		$view     = isset( $views[ $view ] ) ? $view : 'review';
+		$counts   = self::counts( $items );
 		$total    = count( $items );
 		$reviewed = $total - $counts['review'];
 		$shown    = array_filter(
@@ -367,16 +558,22 @@ final class What_Changed_Tab {
 				return $entry[1] === $view;
 			}
 		);
-		$pages    = max( 1, (int) ceil( count( $shown ) / self::PER_PAGE ) );
-		$paged    = min( $pages, max( 1, $paged ) );
 		$times    = 'off' === Denied_Log::level() ? null : self::blocked( $who );
+		if ( null === $times && 'times' === $sort[0] ) {
+			$sort = self::sort( array() ); // No Times column to sort by while logging is off.
+		}
+		$shown    = self::sorted( $shown, $sort, $times ?? array() );
 		$id       = self::anchor( $who );
 		$settings = Settings::load();
 		$rules    = Rules_Tab::VISITORS === $who ? ( $settings['logged_out'] ?? array() ) : ( $settings['roles'][ $who ] ?? array() );
+		// The form the row checkboxes belong to. Not from anchor(): sanitize_html_class() can give two
+		// roles (shop.manager, shopmanager) the same id, and the ticks would go with the other role's form.
+		$pick    = 'review' === $view && $shown ? 'dra-pick-' . md5( $who ) : '';
+		$columns = ( null === $times ? 3 : 4 ) + ( '' === $pick ? 0 : 1 );
 		?>
 		<section class="dra-box dra-changed" id="<?php echo esc_attr( $id ); ?>" aria-labelledby="<?php echo esc_attr( $id ); ?>-h">
 			<div class="dra-changed-intro">
-				<h2 id="<?php echo esc_attr( $id ); ?>-h">
+				<h2 id="<?php echo esc_attr( $id ); ?>-h" tabindex="-1">
 					<?php
 					echo esc_html(
 						sprintf(
@@ -390,20 +587,14 @@ final class What_Changed_Tab {
 				</h2>
 				<p class="dra-progress">
 					<progress value="<?php echo esc_attr( $reviewed ); ?>" max="<?php echo esc_attr( $total ); ?>" aria-labelledby="<?php echo esc_attr( $id ); ?>-p"></progress>
-					<b id="<?php echo esc_attr( $id ); ?>-p">
-						<?php
-						/* translators: 1: number reviewed, 2: total */
-						echo esc_html( sprintf( __( '%1$s of %2$s reviewed', 'disable-json-api' ), number_format_i18n( $reviewed ), number_format_i18n( $total ) ) );
-						?>
-					</b>
+					<b id="<?php echo esc_attr( $id ); ?>-p"><?php echo esc_html( self::progress_text( $reviewed, $total ) ); ?></b>
 				</p>
 				<?php if ( $counts['review'] ) : ?>
 					<div class="dra-bulk">
 						<?php
 						// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- form() escapes.
-						/* translators: %s: number of endpoints */
-						echo self::form( $who, 'allow_all', '', sprintf( _n( 'Allow %s again', 'Allow all %s again', $counts['review'], 'disable-json-api' ), number_format_i18n( $counts['review'] ) ), 'button', $view, $paged );
-						echo self::form( $who, 'keep_rest', '', __( 'Keep the rest blocked', 'disable-json-api' ), 'button-link', $view, $paged );
+						echo self::form( $who, 'allow_all', '', self::allow_all_label( $counts['review'] ), 'button', $view, $sort );
+						echo self::form( $who, 'keep_rest', '', __( 'Keep the rest blocked', 'disable-json-api' ), 'button-link', $view, $sort );
 						// phpcs:enable
 						?>
 						<span class="dra-desc"><?php esc_html_e( 'Both are saved right away as one change you can undo from Settings › History. Allowing adds a rule for each endpoint only, never for whole families or groups.', 'disable-json-api' ); ?></span>
@@ -414,28 +605,62 @@ final class What_Changed_Tab {
 			<ul class="subsubsub dra-views">
 				<?php foreach ( $views as $state => $label ) : ?>
 					<li>
-						<a href="<?php echo esc_url( self::url( $who, $state ) ); ?>"<?php echo $view === $state ? ' class="current" aria-current="page"' : ''; ?>><?php echo esc_html( $label ); ?> <span class="count">(<?php echo esc_html( number_format_i18n( $counts[ $state ] ) ); ?>)</span></a><?php echo 'kept' === $state ? '' : ' |'; ?>
+						<a href="<?php echo esc_url( self::url( $who, $state, $sort ) ); ?>"<?php echo $view === $state ? ' class="current" aria-current="page"' : ''; ?>><?php echo esc_html( $label ); ?> <span class="count">(<span data-dra-count="<?php echo esc_attr( $state ); ?>"><?php echo esc_html( number_format_i18n( $counts[ $state ] ) ); ?></span>)</span></a><?php echo 'kept' === $state ? '' : ' |'; ?>
 					</li>
 				<?php endforeach; ?>
 			</ul>
+			<?php // Filled in by js/admin.js after an action that didn't reload the page. ?>
+			<p class="dra-changed-status" role="status" aria-live="polite"></p>
+			<?php if ( '' !== $pick ) : ?>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" id="<?php echo esc_attr( $pick ); ?>" class="dra-picked" data-dra-pick>
+					<input type="hidden" name="action" value="<?php echo esc_attr( self::ACT ); ?>">
+					<input type="hidden" name="who" value="<?php echo esc_attr( $who ); ?>">
+					<?php foreach ( self::sort_args( $sort ) as $name => $value ) : ?>
+						<input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( $value ); ?>">
+					<?php endforeach; ?>
+					<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( self::ACT ) ); ?>">
+					<button type="submit" name="do" value="allow_some" class="button"><?php esc_html_e( 'Allow selected again', 'disable-json-api' ); ?></button>
+					<button type="submit" name="do" value="keep_some" class="button"><?php esc_html_e( 'Keep selected blocked', 'disable-json-api' ); ?></button>
+					<span class="dra-desc dra-pick-count" aria-live="polite"></span>
+				</form>
+			<?php endif; ?>
 			<div class="dra-scroll">
-				<table class="wp-list-table widefat striped dra-changed-table">
+				<table class="wp-list-table widefat striped dra-changed-table" data-dra-sorts="<?php echo esc_attr( (string) wp_json_encode( self::SORTS ) ); ?>">
 					<thead>
 						<tr>
-							<th scope="col"><?php esc_html_e( 'Endpoint', 'disable-json-api' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Group', 'disable-json-api' ); ?></th>
-							<?php if ( null !== $times ) : ?>
-								<th scope="col" class="dra-num"><?php esc_html_e( 'Blocked since upgrading', 'disable-json-api' ); ?></th>
+							<?php if ( '' !== $pick ) : ?>
+								<td class="check-column dra-pick-col">
+									<label class="screen-reader-text" for="<?php echo esc_attr( $pick ); ?>-all"><?php esc_html_e( 'Select all', 'disable-json-api' ); ?></label>
+									<input type="checkbox" id="<?php echo esc_attr( $pick ); ?>-all" class="dra-pick-all" data-dra-pick-for="<?php echo esc_attr( $pick ); ?>">
+								</td>
 							<?php endif; ?>
+							<?php
+							self::render_heading( 'endpoint', __( 'Endpoint', 'disable-json-api' ), $who, $view, $sort );
+							self::render_heading( 'group', __( 'Group', 'disable-json-api' ), $who, $view, $sort );
+							if ( null !== $times ) {
+								self::render_heading( 'times', __( 'Blocked since upgrading', 'disable-json-api' ), $who, $view, $sort );
+							}
+							?>
 							<th scope="col" class="dra-acts"><span class="screen-reader-text"><?php esc_html_e( 'Actions', 'disable-json-api' ); ?></span></th>
 						</tr>
 					</thead>
 					<tbody>
 						<?php if ( ! $shown ) : ?>
-							<tr><td colspan="<?php echo null === $times ? 3 : 4; ?>"><?php esc_html_e( 'Nothing here.', 'disable-json-api' ); ?></td></tr>
+							<tr><td colspan="<?php echo esc_attr( $columns ); ?>"><?php esc_html_e( 'Nothing here.', 'disable-json-api' ); ?></td></tr>
 						<?php endif; ?>
-						<?php foreach ( array_slice( $shown, ( $paged - 1 ) * self::PER_PAGE, self::PER_PAGE, true ) as $route => list( $route_namespace ) ) : ?>
-							<tr>
+						<?php foreach ( $shown as $route => list( $route_namespace ) ) : ?>
+							<tr data-route="<?php echo esc_attr( $route ); ?>" data-dra-keys="<?php echo esc_attr( (string) wp_json_encode( self::sort_keys( (string) $route, $route_namespace, $times ?? array() ) ) ); ?>">
+								<?php if ( '' !== $pick ) : ?>
+									<th scope="row" class="check-column dra-pick-col">
+										<label class="screen-reader-text" for="<?php echo esc_attr( $pick . '-' . md5( (string) $route ) ); ?>">
+											<?php
+											/* translators: %s: endpoint, e.g. /wp/v2/users */
+											echo esc_html( sprintf( __( 'Select %s', 'disable-json-api' ), $route ) );
+											?>
+										</label>
+										<input type="checkbox" id="<?php echo esc_attr( $pick . '-' . md5( (string) $route ) ); ?>" name="routes[]" value="<?php echo esc_attr( $route ); ?>" form="<?php echo esc_attr( $pick ); ?>">
+									</th>
+								<?php endif; ?>
 								<td><span class="dra-path"><?php echo Route_Names::route_name( (string) $route, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in route_name(). ?></span></td>
 								<td><?php echo esc_html( Route_Names::group_name( $route_namespace ) ); ?></td>
 								<?php if ( null === $times ) : ?>
@@ -455,11 +680,11 @@ final class What_Changed_Tab {
 									// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- form() escapes.
 									$route = (string) $route;
 									if ( 'review' === $view ) {
-										echo self::form( $who, 'allow', $route, __( 'Allow again', 'disable-json-api' ), 'button button-small', $view, $paged );
-										echo self::form( $who, 'keep', $route, __( 'Keep blocked', 'disable-json-api' ), 'button button-small', $view, $paged );
+										echo self::form( $who, 'allow', $route, __( 'Allow again', 'disable-json-api' ), 'button button-small', $view, $sort );
+										echo self::form( $who, 'keep', $route, __( 'Keep blocked', 'disable-json-api' ), 'button button-small', $view, $sort );
 									} elseif ( 'kept' === $view || true === ( $rules['routes'][ $route ] ?? null ) ) {
 										// An endpoint allowed by a family or group rule has no endpoint rule to take back here.
-										echo self::form( $who, 'undo', $route, __( 'Undo', 'disable-json-api' ), 'button-link', $view, $paged );
+										echo self::form( $who, 'undo', $route, __( 'Undo', 'disable-json-api' ), 'button-link', $view, $sort );
 									}
 									// phpcs:enable
 									?>
@@ -469,18 +694,6 @@ final class What_Changed_Tab {
 					</tbody>
 				</table>
 			</div>
-			<?php
-			Admin::render_pager(
-				count( $shown ),
-				self::PER_PAGE,
-				$paged,
-				/* translators: %s: who, e.g. "Logged-out visitors" */
-				sprintf( __( '%s: what changed, pages', 'disable-json-api' ), self::name( $who, $names ) ),
-				function ( $page ) use ( $who, $view ) {
-					return self::url( $who, $view, $page );
-				}
-			);
-			?>
 		</section>
 		<?php
 	}

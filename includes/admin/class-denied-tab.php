@@ -332,18 +332,7 @@ final class Denied_Tab {
 		if ( 'signed' === $table && self::$paged > 1 ) {
 			$args['paged'] = self::$paged;
 		}
-		$url = self::url( $args ) . '#dra-' . $table;
-		// Core's classes: "sorted <order>" for the current column, otherwise "sortable" plus the order a click won't give.
-		$class = $current ? 'sorted ' . $sort[1] : 'sortable ' . ( 'asc' === $next ? 'desc' : 'asc' );
-		?>
-		<th scope="col" class="manage-column <?php echo esc_attr( $class . ( 'times' === $column ? ' dra-num' : '' ) ); ?>"<?php echo $current ? ' aria-sort="' . ( 'asc' === $sort[1] ? 'ascending' : 'descending' ) . '"' : ''; ?>>
-			<a href="<?php echo esc_url( $url ); ?>">
-				<span><?php echo esc_html( $label ); ?></span>
-				<span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span>
-				<span class="screen-reader-text"><?php echo 'asc' === $next ? esc_html__( 'Sort ascending.', 'disable-json-api' ) : esc_html__( 'Sort descending.', 'disable-json-api' ); ?></span>
-			</a>
-		</th>
-		<?php
+		Admin::render_sort_heading( $label, self::url( $args ) . '#dra-' . $table, $current ? $sort[1] : '', $next, 'times' === $column ? 'dra-num' : '' );
 	}
 
 	/**

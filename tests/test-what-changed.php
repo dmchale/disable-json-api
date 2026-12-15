@@ -8,6 +8,7 @@
 use BinaryTemplar\DisableRestApi\Admin;
 use BinaryTemplar\DisableRestApi\Preferences;
 use BinaryTemplar\DisableRestApi\Route_Catalog;
+use BinaryTemplar\DisableRestApi\Route_Names;
 use BinaryTemplar\DisableRestApi\Rules_Tab;
 use BinaryTemplar\DisableRestApi\Settings;
 use BinaryTemplar\DisableRestApi\What_Changed;
@@ -374,6 +375,265 @@ class Test_What_Changed extends WP_UnitTestCase {
 		$this->assertSame( 0, What_Changed::to_review() );
 		$this->assertStringContainsString( 'dra_notice=changed-done', $to );
 		$this->assertStringNotContainsString( 'tab=', $to, 'Overview, since the tab is gone.' );
+	}
+
+	/**
+	 * Allow selected and Keep selected handle only the ticked endpoints still to review for that role,
+	 * as one version each; anything else on the request is ignored, and nothing ticked changes nothing.
+	 */
+	public function test_selected() {
+		$this->migrated();
+		$this->act(
+			array(
+				'who'   => 'editor',
+				'do'    => 'keep',
+				'route' => '/wp/v2/users',
+			)
+		);
+		$before = count( Settings::revisions() );
+
+		$to = $this->act(
+			array(
+				'who'    => 'editor',
+				'do'     => 'allow_some',
+				'routes' => array( '/wp/v2/posts', '/wp/v2/users', '/not/on/the/list', array( 'not a string' ) ),
+			)
+		);
+		$this->assertStringContainsString( 'dra_notice=changed-allowed-some', $to );
+		$rules = Settings::load()['roles']['editor']['routes'];
+		$this->assertSame( array( '/wp/v2/posts' => true ), $rules, 'Only the ticked one still to review.' );
+		$this->assertSame( $before + 1, count( Settings::revisions() ), 'One version for the selection.' );
+		$this->assertSame( 'review', What_Changed::entries()['editor']['/wp/v2/font-families'][1], 'Not ticked, so untouched.' );
+
+		$this->act(
+			array(
+				'who'    => 'editor',
+				'do'     => 'keep_some',
+				'routes' => array( '/wp/v2/font-families' ),
+			)
+		);
+		$this->assertContains( '/wp/v2/font-families', Settings::load()['migration']['kept']['editor'] );
+		$this->assertSame( $before + 2, count( Settings::revisions() ) );
+
+		$to = $this->act(
+			array(
+				'who' => 'editor',
+				'do'  => 'allow_some',
+			)
+		);
+		$this->assertStringContainsString( 'dra_notice=changed-none-picked', $to );
+		$this->assertSame( $before + 2, count( Settings::revisions() ), 'Nothing ticked, nothing saved.' );
+	}
+
+	/**
+	 * The whole list shows at once, with no pager, and only the To review filter has checkboxes.
+	 */
+	public function test_no_pager() {
+		$this->migrated();
+		$editor = What_Changed::entries()['editor'];
+		$this->assertGreaterThan( 10, count( $editor ), 'More than the old page size.' );
+		$html = $this->page( 'changed' );
+		preg_match( '/id="dra-changed-editor".*?<\/section>/s', $html, $box );
+		$this->assertSame( count( $editor ), substr_count( $box[0], 'class="dra-path"' ) );
+		$this->assertSame( count( $editor ), substr_count( $box[0], 'name="routes[]"' ) );
+		$this->assertStringNotContainsString( 'tablenav-pages', $box[0] );
+		$this->assertStringContainsString( '>Allow selected again</button>', $box[0] );
+		$this->assertStringContainsString( '>Keep selected blocked</button>', $box[0] );
+
+		$html = $this->page(
+			'changed',
+			array(
+				'who'  => 'editor',
+				'view' => 'kept',
+			)
+		);
+		preg_match( '/id="dra-changed-editor".*?<\/section>/s', $html, $box );
+		$this->assertStringNotContainsString( 'name="routes[]"', $box[0] );
+	}
+
+	/**
+	 * Group, then endpoint, by default; Endpoint and Times on request, each way. Times falls back to
+	 * endpoint order on a tie.
+	 */
+	public function test_sorted() {
+		$items = array(
+			'/b/v1/zed'   => array( 'b/v1', 'review' ),
+			'/a/v1/yak'   => array( 'a/v1', 'review' ),
+			'/b/v1/alpha' => array( 'b/v1', 'review' ),
+		);
+		$times = array( '/b/v1/zed' => 3 );
+		$this->assertSame( array( '/a/v1/yak', '/b/v1/alpha', '/b/v1/zed' ), array_keys( What_Changed_Tab::sorted( $items, array( 'group', 'asc' ), $times ) ) );
+		$this->assertSame( array( '/b/v1/zed', '/b/v1/alpha', '/a/v1/yak' ), array_keys( What_Changed_Tab::sorted( $items, array( 'endpoint', 'desc' ), $times ) ) );
+		$this->assertSame( array( '/b/v1/zed', '/b/v1/alpha', '/a/v1/yak' ), array_keys( What_Changed_Tab::sorted( $items, array( 'times', 'desc' ), $times ) ) );
+	}
+
+	/**
+	 * Only the picked box takes the sort; its headings, filters and buttons keep it, and an action
+	 * comes back to it. The default sort adds nothing to links.
+	 */
+	public function test_sort_is_kept() {
+		$this->migrated();
+		$html = $this->page( 'changed' );
+		$this->assertStringNotContainsString( 'orderby=', preg_replace( '/<th scope="col" class="manage-column.*?<\/th>/s', '', $html ), 'Default sort: plain links.' );
+		$this->assertStringContainsString( 'class="manage-column sorted asc" aria-sort="ascending"', $html, 'Group is the default sort.' );
+
+		$html = $this->page(
+			'changed',
+			array(
+				'who'     => 'editor',
+				'orderby' => 'endpoint',
+				'order'   => 'desc',
+			)
+		);
+		preg_match( '/id="dra-changed-editor".*?<\/section>/s', $html, $box );
+		$this->assertStringContainsString( 'view=allowed&#038;orderby=endpoint&#038;order=desc', $box[0], 'Filters keep the sort.' );
+		$this->assertStringContainsString( 'name="orderby" value="endpoint"', $box[0], 'Buttons keep the sort.' );
+		$this->assertStringContainsString( 'orderby=endpoint&#038;order=asc', $box[0], 'The current heading flips the order.' );
+		preg_match_all( '/name="routes\[\]" value="([^"]+)"/', $box[0], $routes );
+		$names  = array_map( array( Route_Names::class, 'route_name' ), array_map( 'html_entity_decode', $routes[1] ) );
+		$sorted = $names;
+		rsort( $sorted );
+		$this->assertSame( $sorted, $names, 'Endpoints Z–A.' );
+		$this->assertSame( 1, preg_match( '/id="dra-changed-' . sanitize_html_class( Rules_Tab::VISITORS ) . '".*?<\/section>/s', $html, $other ) );
+		$this->assertStringNotContainsString( 'name="orderby"', $other[0], 'Other boxes keep the default.' );
+
+		$to = $this->act(
+			array(
+				'who'     => 'editor',
+				'do'      => 'keep',
+				'route'   => '/wp/v2/users',
+				'orderby' => 'endpoint',
+				'order'   => 'desc',
+			)
+		);
+		$this->assertStringContainsString( 'orderby=endpoint&order=desc', $to, 'Back to the same sort.' );
+	}
+
+	/**
+	 * Two roles whose slugs clean to the same HTML id (shop.manager, shopmanager): each box's ticks
+	 * still belong to its own selection form, so they're never saved for the other role.
+	 */
+	public function test_pick_forms_are_per_role() {
+		add_role( 'shop.manager', 'Shop manager A' );
+		add_role( 'shopmanager', 'Shop manager B' );
+		try {
+			$managed = array(
+				'default_allow' => false,
+				'allow_list'    => array(),
+			);
+			wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+			delete_option( Settings::OPTION );
+			add_option(
+				Settings::OPTION_1X,
+				array(
+					'roles' => array(
+						'shop.manager' => $managed,
+						'shopmanager'  => $managed,
+					),
+				)
+			);
+			Settings::load();
+			What_Changed::lists();
+			$this->assertSame( sanitize_html_class( 'shop.manager' ), sanitize_html_class( 'shopmanager' ), 'The case this guards.' );
+
+			$html = $this->page( 'changed' );
+			preg_match_all( '/id="(dra-pick-[0-9a-f]{32})" class="dra-picked" data-dra-pick>\s*<input type="hidden" name="action"[^>]*>\s*<input type="hidden" name="who" value="([^"]+)"/', $html, $forms, PREG_SET_ORDER );
+			$this->assertCount( 2, $forms );
+			$this->assertNotSame( $forms[0][1], $forms[1][1] );
+			foreach ( $forms as list( , $form, $who ) ) {
+				$this->assertSame( 'dra-pick-' . md5( $who ), $form );
+				$this->assertSame( count( What_Changed::entries()[ $who ] ), substr_count( $html, 'form="' . $form . '"' ), 'Every row of that role\'s box, and only those.' );
+			}
+		} finally {
+			remove_role( 'shop.manager' );
+			remove_role( 'shopmanager' );
+		}
+	}
+
+	/**
+	 * Runs the action handler as admin-ajax does and returns its JSON.
+	 *
+	 * @param array $fields Request fields besides the nonce.
+	 * @return array
+	 */
+	private function ajax( array $fields ) {
+		$_REQUEST = $fields + array( '_wpnonce' => wp_create_nonce( What_Changed_Tab::ACT ) );
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		add_filter(
+			'wp_die_ajax_handler',
+			function () {
+				return function () {
+					throw new WPDieException( 'ajax done' ); // Stops where admin-ajax would exit.
+				};
+			}
+		);
+		ob_start();
+		try {
+			What_Changed_Tab::handle();
+			$this->fail( 'Expected the ajax response to end the request.' );
+		} catch ( WPDieException $e ) {
+			return json_decode( ob_get_clean(), true );
+		} finally {
+			remove_all_filters( 'wp_doing_ajax' );
+			remove_all_filters( 'wp_die_ajax_handler' );
+		}
+	}
+
+	/**
+	 * Through admin-ajax, an action saves the same and answers with what the box needs to update in
+	 * place: the endpoints it took out, new counts and progress, the message, and Undo for one endpoint.
+	 */
+	public function test_ajax() {
+		$this->migrated();
+		$before = What_Changed::entries()['editor'];
+		$review = count( array_filter( $before, fn( $entry ) => 'review' === $entry[1] ) );
+
+		$json = $this->ajax(
+			array(
+				'who'     => 'editor',
+				'do'      => 'allow',
+				'route'   => '/wp/v2/posts',
+				'orderby' => 'endpoint',
+			)
+		);
+		$this->assertTrue( $json['success'] );
+		$this->assertTrue( Settings::load()['roles']['editor']['routes']['/wp/v2/posts'], 'Saved the same as the form.' );
+		$this->assertSame( array( '/wp/v2/posts' ), $json['data']['moved'] );
+		$this->assertSame( '/wp/v2/posts', $json['data']['undo'] );
+		$this->assertSame( (string) ( $review - 1 ), $json['data']['counts']['review'] );
+		$this->assertSame( '1', $json['data']['counts']['allowed'] );
+		$this->assertSame( 1, $json['data']['progress']['value'] );
+		$this->assertSame( 'Allowed again.', $json['data']['message'], 'The page adds its own Undo.' );
+		$this->assertStringContainsString( 'orderby=endpoint', $json['data']['url'] );
+
+		$json = $this->ajax(
+			array(
+				'who'    => 'editor',
+				'do'     => 'keep_some',
+				'routes' => array( '/wp/v2/posts', '/wp/v2/users', '/wp/v2/font-families' ),
+			)
+		);
+		$this->assertEqualsCanonicalizing( array( '/wp/v2/users', '/wp/v2/font-families' ), $json['data']['moved'], 'Only those still to review.' );
+		$this->assertSame( '', $json['data']['undo'], 'Several at once: undone from History.' );
+		$this->assertStringContainsString( 'Settings › History', $json['data']['message'] );
+	}
+
+	/**
+	 * Once the last endpoint is reviewed the tab is gone, so admin-ajax sends the page to the Overview.
+	 */
+	public function test_ajax_last_one() {
+		$this->migrated();
+		$whos = array_keys( What_Changed::entries() );
+		foreach ( $whos as $who ) {
+			$json = $this->ajax(
+				array(
+					'who' => (string) $who,
+					'do'  => 'keep_rest',
+				)
+			);
+		}
+		$this->assertStringContainsString( 'dra_notice=changed-done', $json['data']['reload'] );
+		$this->assertStringNotContainsString( 'tab=', $json['data']['reload'] );
 	}
 
 	/**

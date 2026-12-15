@@ -111,6 +111,316 @@
 		leaving = false;
 	} );
 
+	// What changed: the row checkboxes of one role's list. Select all, Shift+click for a range, a live
+	// count, and the two "selected" buttons only while something is ticked. Without JS the boxes and
+	// buttons still work; the server says so if nothing was ticked.
+	function picks( pickForm ) {
+		// Not rows on their way out after an action.
+		return Array.prototype.filter.call( document.querySelectorAll( 'input[name="routes[]"][form="' + pickForm.id + '"]' ), function ( box ) {
+			return ! box.closest( '.dra-leaving' );
+		} );
+	}
+	function updatePicks( pickForm ) {
+		var boxes = picks( pickForm );
+		var ticked = Array.prototype.filter.call( boxes, function ( box ) {
+			return box.checked;
+		} ).length;
+		var all = document.querySelector( '.dra-pick-all[data-dra-pick-for="' + pickForm.id + '"]' );
+		if ( all ) {
+			all.checked = ticked > 0 && ticked === boxes.length;
+			all.indeterminate = ticked > 0 && ticked < boxes.length;
+		}
+		pickForm.querySelectorAll( 'button' ).forEach( function ( button ) {
+			button.disabled = 0 === ticked;
+		} );
+		pickForm.querySelector( '.dra-pick-count' ).textContent = ticked ? window.wp.i18n.sprintf(
+			/* translators: %s: number of endpoints ticked */
+			window.wp.i18n._n( '%s selected', '%s selected', ticked, 'disable-json-api' ),
+			ticked
+		) : '';
+	}
+	var lastPick = null;
+	document.addEventListener( 'click', function ( event ) {
+		var box = event.target.closest( 'input[name="routes[]"][form]' );
+		var boxes;
+		var from;
+		var to;
+		if ( ! box ) {
+			return;
+		}
+		// isConnected: the last one ticked may have left the list since.
+		if ( event.shiftKey && lastPick && lastPick.isConnected && lastPick !== box && lastPick.getAttribute( 'form' ) === box.getAttribute( 'form' ) ) {
+			boxes = Array.prototype.slice.call( picks( box.form ) );
+			from = boxes.indexOf( lastPick );
+			to = boxes.indexOf( box );
+			boxes.slice( Math.min( from, to ), Math.max( from, to ) + 1 ).forEach( function ( other ) {
+				other.checked = box.checked;
+			} );
+		}
+		lastPick = box;
+		updatePicks( box.form );
+	} );
+	document.addEventListener( 'change', function ( event ) {
+		var all = event.target.closest( '.dra-pick-all' );
+		var pickForm = all && document.getElementById( all.getAttribute( 'data-dra-pick-for' ) );
+		if ( pickForm ) {
+			picks( pickForm ).forEach( function ( box ) {
+				box.checked = all.checked;
+			} );
+			updatePicks( pickForm );
+		}
+	} );
+	// Also after Back restores ticks the browser remembered.
+	window.addEventListener( 'pageshow', function () {
+		document.querySelectorAll( 'form[data-dra-pick]' ).forEach( updatePicks );
+	} );
+	document.querySelectorAll( 'form[data-dra-pick]' ).forEach( updatePicks );
+
+	// What changed: Allow again, Keep blocked and Undo on a row, and the two "selected" buttons, save
+	// through admin-ajax and take the rows out of the list in place, with the counts, progress and a
+	// status line (with Undo for one endpoint) kept current. Without JS they're plain forms.
+	// Box => the row the last one-endpoint action took out, for its Undo. Keyed by the element: two
+	// roles' boxes can share an id (see $pick in class-what-changed-tab.php).
+	var lastUndo = new WeakMap();
+	var LEAVE_MS = 750; // The tint and fade in admin.css: .dra-leaving.
+	var TINTS = { allow: 'is-allowed', allow_some: 'is-allowed', keep: 'is-kept', keep_some: 'is-kept', undo: 'is-undone' };
+	function rowsOf( section ) {
+		return Array.prototype.slice.call( section.querySelectorAll( 'tr[data-route]:not(.dra-leaving)' ) );
+	}
+	// Tints the row for what was done, fades it, then takes it out, unless Undo brought it back first.
+	function leave( row, tint ) {
+		var tick = row.querySelector( 'input[name="routes[]"]' );
+		if ( tick ) {
+			tick.checked = false;
+		}
+		row.inert = true;
+		row.classList.add( 'dra-leaving', tint );
+		window.setTimeout( function () {
+			if ( row.classList.contains( 'dra-leaving' ) ) {
+				row.remove();
+			}
+		}, LEAVE_MS );
+	}
+	function stay( row ) {
+		row.inert = false;
+		row.classList.remove( 'dra-leaving', 'is-allowed', 'is-kept', 'is-undone' );
+	}
+	function focusRow( section, row ) {
+		var target = row ? row.querySelector( '.dra-acts button' ) : null;
+		( target || section.querySelector( 'h2' ) ).focus();
+	}
+	function showStatus( section, html, isError, withUndo ) {
+		var status = section.querySelector( '.dra-changed-status' );
+		var undo;
+		status.classList.toggle( 'is-error', isError );
+		status.innerHTML = html; // Fixed, escaped texts from the server, or our own.
+		if ( withUndo ) {
+			undo = document.createElement( 'button' );
+			undo.type = 'button';
+			undo.className = 'button-link dra-undo';
+			undo.textContent = window.wp.i18n.__( 'Undo', 'disable-json-api' );
+			status.appendChild( document.createTextNode( ' ' ) );
+			status.appendChild( undo );
+		}
+	}
+	function send( section, data, apply ) {
+		section.setAttribute( 'aria-busy', 'true' );
+		window.fetch( window.ajaxurl, { method: 'POST', credentials: 'same-origin', body: data } )
+			.then( function ( response ) {
+				return response.ok ? response.json() : Promise.reject( response.status );
+			} )
+			.then( function ( json ) {
+				var result = json && json.success ? json.data : null;
+				var pickForm = section.querySelector( 'form[data-dra-pick]' );
+				var bulk = section.querySelector( '.dra-bulk button' );
+				var progress = section.querySelector( '.dra-progress progress' );
+				if ( ! result ) {
+					throw new Error( 'no data' );
+				}
+				if ( result.reload ) {
+					window.location.href = result.reload; // Nothing left to review: the tab is gone.
+					return;
+				}
+				apply( result );
+				if ( ! rowsOf( section ).length ) {
+					// The filter shown ran empty: the server draws that, once the last row has faded.
+					window.setTimeout( function () {
+						window.location.href = result.url;
+					}, LEAVE_MS );
+					return;
+				}
+				section.querySelectorAll( '[data-dra-count]' ).forEach( function ( count ) {
+					count.textContent = result.counts[ count.getAttribute( 'data-dra-count' ) ];
+				} );
+				progress.max = result.progress.max;
+				progress.value = result.progress.value;
+				section.querySelector( '.dra-progress b' ).textContent = result.progress.text;
+				if ( bulk ) {
+					bulk.textContent = result.allowAll;
+				}
+				if ( pickForm ) {
+					updatePicks( pickForm );
+				}
+				showStatus( section, result.message, false, '' !== result.undo );
+			} )
+			.catch( function () {
+				showStatus( section, window.wp.i18n.__( 'That didn\'t save. Reload the page and try again.', 'disable-json-api' ), true, false );
+			} )
+			.finally( function () {
+				section.removeAttribute( 'aria-busy' );
+			} );
+	}
+	document.addEventListener( 'submit', function ( event ) {
+		var form = event.target;
+		var section = form.closest( 'section.dra-changed' );
+		var data;
+		// Allow all and Keep the rest empty the list, so they still reload the page.
+		if ( ! section || ! window.fetch || ! window.ajaxurl || ! ( form.closest( 'tr[data-route]' ) || form.hasAttribute( 'data-dra-pick' ) ) ) {
+			return;
+		}
+		event.preventDefault();
+		if ( section.hasAttribute( 'aria-busy' ) ) {
+			return; // One at a time per box.
+		}
+		data = new FormData( form ); // With the ticked boxes: they belong to the form through form="".
+		if ( event.submitter && event.submitter.name ) {
+			data.set( event.submitter.name, event.submitter.value );
+		}
+		send( section, data, function ( result ) {
+			var rows = rowsOf( section );
+			var moved = rows.filter( function ( row ) {
+				return -1 !== result.moved.indexOf( row.getAttribute( 'data-route' ) );
+			} );
+			var stays = rows.filter( function ( row ) {
+				return -1 === moved.indexOf( row );
+			} );
+			// Focus goes to the next row left after the first one taken out, else the last one left.
+			var next = moved.length ? stays.filter( function ( row ) {
+				return moved[ 0 ].compareDocumentPosition( row ) & Node.DOCUMENT_POSITION_FOLLOWING;
+			} )[ 0 ] || stays[ stays.length - 1 ] : null;
+			lastUndo.set( section, '' !== result.undo && moved[ 0 ] ? { row: moved[ 0 ], before: moved[ 0 ].nextElementSibling } : null );
+			moved.forEach( function ( row ) {
+				leave( row, TINTS[ data.get( 'do' ) ] );
+			} );
+			if ( moved.length ) {
+				focusRow( section, next );
+			}
+		} );
+	} );
+	document.addEventListener( 'click', function ( event ) {
+		var section = event.target.closest( '.dra-undo' ) && event.target.closest( 'section.dra-changed' );
+		var taken = section && lastUndo.get( section );
+		var data;
+		if ( ! taken ) {
+			return;
+		}
+		// The row's own form has who, route, filter, sort and nonce.
+		data = new FormData( taken.row.querySelector( '.dra-acts form' ) );
+		data.set( 'do', 'undo' );
+		send( section, data, function () {
+			var tbody = section.querySelector( 'tbody' );
+			// Still fading if Undo came quickly: then it's already in place and only stays.
+			if ( ! taken.row.isConnected ) {
+				tbody.insertBefore( taken.row, taken.before && taken.before.parentNode === tbody ? taken.before : null );
+			}
+			stay( taken.row );
+			lastUndo.delete( section );
+			focusRow( section, taken.row );
+		} );
+	} );
+
+	// What changed: every row is on the page, so a sort heading re-orders them in place, keeping ticks
+	// and scroll. The headings, filter links, the forms' sort fields and the address bar follow, so a
+	// later page load comes back to the same sort. The links still work without JS.
+	function sortOf( href, defaults ) {
+		var params = new URL( href, window.location.href ).searchParams;
+		var orderby = defaults[ params.get( 'orderby' ) ] ? params.get( 'orderby' ) : Object.keys( defaults )[ 0 ];
+		var order = -1 !== [ 'asc', 'desc' ].indexOf( params.get( 'order' ) ) ? params.get( 'order' ) : defaults[ orderby ];
+		return [ orderby, order ];
+	}
+	function isDefaultSort( sort, defaults ) {
+		var first = Object.keys( defaults )[ 0 ];
+		return sort[ 0 ] === first && sort[ 1 ] === defaults[ first ];
+	}
+	function withSort( href, sort, defaults ) {
+		var url = new URL( href, window.location.href );
+		url.searchParams.delete( 'orderby' );
+		url.searchParams.delete( 'order' );
+		if ( ! isDefaultSort( sort, defaults ) ) { // The default adds nothing, as on the server.
+			url.searchParams.set( 'orderby', sort[ 0 ] );
+			url.searchParams.set( 'order', sort[ 1 ] );
+		}
+		return url.toString();
+	}
+	// Key by key, as PHP's <=> compares arrays.
+	function compareKeys( a, b ) {
+		for ( var i = 0; i < a.length; i++ ) {
+			if ( a[ i ] !== b[ i ] ) {
+				return a[ i ] < b[ i ] ? -1 : 1;
+			}
+		}
+		return 0;
+	}
+	document.addEventListener( 'click', function ( event ) {
+		var link = event.target.closest( '.dra-changed-table th[data-dra-sort] a' );
+		var table, section, tbody, defaults, sort, sign, target;
+		if ( ! link || event.ctrlKey || event.metaKey || event.shiftKey || 0 !== event.button ) {
+			return; // Opening in a new tab stays a link.
+		}
+		event.preventDefault();
+		table = link.closest( 'table' );
+		section = link.closest( 'section.dra-changed' );
+		tbody = table.querySelector( 'tbody' );
+		defaults = JSON.parse( table.getAttribute( 'data-dra-sorts' ) );
+		target = link.href;
+		sort = sortOf( target, defaults );
+		sign = 'asc' === sort[ 1 ] ? 1 : -1;
+
+		Array.prototype.map.call( tbody.querySelectorAll( 'tr[data-route]' ), function ( row ) {
+			var keys = JSON.parse( row.getAttribute( 'data-dra-keys' ) );
+			return { row: row, key: 'endpoint' === sort[ 0 ] ? [ keys.endpoint ] : [ keys[ sort[ 0 ] ], keys.endpoint ] };
+		} ).sort( function ( a, b ) {
+			return sign * compareKeys( a.key, b.key );
+		} ).forEach( function ( item ) {
+			tbody.appendChild( item.row );
+		} );
+
+		// Headings, in core's markup as Admin::render_sort_heading() prints it.
+		table.querySelectorAll( 'th[data-dra-sort]' ).forEach( function ( th ) {
+			var column = th.getAttribute( 'data-dra-sort' );
+			var current = column === sort[ 0 ];
+			var next = current ? ( 'asc' === sort[ 1 ] ? 'desc' : 'asc' ) : defaults[ column ];
+			var a = th.querySelector( 'a' );
+			th.classList.remove( 'sorted', 'sortable', 'asc', 'desc' );
+			th.classList.add( current ? 'sorted' : 'sortable', current ? sort[ 1 ] : ( 'asc' === next ? 'desc' : 'asc' ) );
+			if ( current ) {
+				th.setAttribute( 'aria-sort', 'asc' === sort[ 1 ] ? 'ascending' : 'descending' );
+			} else {
+				th.removeAttribute( 'aria-sort' );
+			}
+			a.href = withSort( a.href, [ column, next ], defaults );
+			a.querySelector( '.screen-reader-text' ).textContent = 'asc' === next ? window.wp.i18n.__( 'Sort ascending.', 'disable-json-api' ) : window.wp.i18n.__( 'Sort descending.', 'disable-json-api' );
+		} );
+		section.querySelectorAll( '.dra-views a' ).forEach( function ( a ) {
+			a.href = withSort( a.href, sort, defaults );
+		} );
+		section.querySelectorAll( 'form' ).forEach( function ( form ) {
+			form.querySelectorAll( 'input[name="orderby"], input[name="order"]' ).forEach( function ( input ) {
+				input.remove();
+			} );
+			if ( ! isDefaultSort( sort, defaults ) ) {
+				[ [ 'orderby', sort[ 0 ] ], [ 'order', sort[ 1 ] ] ].forEach( function ( field ) {
+					var input = document.createElement( 'input' );
+					input.type = 'hidden';
+					input.name = field[ 0 ];
+					input.value = field[ 1 ];
+					form.appendChild( input );
+				} );
+			}
+		} );
+		window.history.replaceState( null, '', target );
+	} );
+
 	// Rules tab: picking a role switches to it right away, after confirming if changes would be lost.
 	var chooser = document.getElementById( 'dra-role' );
 	if ( chooser ) {
