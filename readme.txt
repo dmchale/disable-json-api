@@ -4,7 +4,7 @@ Tags: api, json, REST, rest-api, disable
 Requires at least: 7.0
 Requires PHP: 7.4
 Tested up to: 7.2
-Stable tag: 2.0.0
+Stable tag: 2.0.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -107,6 +107,12 @@ The Telemetry tab shows a preview of the report. For how the data is handled and
 
 == Changelog ==
 
+= 2.0.1 =
+* What changed tab: each role's whole list now shows at once instead of ten per page, so a long list (150+ endpoints) is quicker to review. Thanks to seth-hayward for the report.
+* What changed tab: tick several endpoints and allow them, or keep them blocked, in one go (one change in History). Select all, and Shift+click for a range.
+* What changed tab: sort by endpoint, group or times blocked. Group is the default.
+* What changed tab: Allow again, Keep blocked and Undo save without reloading the page, with an Undo for the last single endpoint.
+
 = 2.0.0 =
 A complete rewrite. Your 1.6+ settings carry over automatically, and the 1.x settings are left untouched in case you need to go back to 1.x. **Some behavior changes on purpose; read the list under "May affect your site" before updating.**
 
@@ -198,6 +204,9 @@ May affect your site:
 * Initial Release
 
 == Upgrade Notice ==
+
+= 2.0.1 =
+Faster review on the What changed tab: the whole list at once, several endpoints in one go, sorting, and no page reload per endpoint.
 
 = 2.0.0 =
 A rewrite that may change who can reach your REST API. Your rules carry over, but new endpoints now stay blocked for managed roles, and embeds and batch requests are checked. Read the changelog before updating. Afterwards, the What changed tab lists what's now blocked.

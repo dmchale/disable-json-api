@@ -597,7 +597,7 @@ class Test_Settings_Tab extends WP_UnitTestCase {
 		$this->fresh_history( $rules + array( 'installed' => 1000000000 ) );
 		list( $name, $contents ) = Settings_Tab::export_file( 1794374562 );
 
-		$this->assertSame( 'disable-rest-api_200_1794374562.json', $name, 'From 2.0-alpha: 2, 0, and 0 for the missing part.' );
+		$this->assertSame( 'disable-rest-api_201_1794374562.json', $name, 'From 2.0.1: 2, 0, 1.' );
 		$file = json_decode( $contents, true );
 		$this->assertSame( 'disable-json-api', $file['plugin'] );
 		$this->assertSame( BinaryTemplar\DisableRestApi\VERSION, $file['plugin_version'] );
