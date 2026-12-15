@@ -4,7 +4,7 @@
 # Runs on a single site and on site 2 of a two-site network (both plugins network-activated):
 #   1. 1.x settings saved before WooCommerce arrived, then the upgrade: What changed waits for the full
 #      endpoint list (WooCommerce registers its Store API only outside wp-admin, so an admin page can't
-#      see it), then lists every WooCommerce route, pages through them, and Allow all opens them.
+#      see it), then lists every WooCommerce route on one page, and Allow all opens them.
 #   2. The fresh-install defaults: shopping works logged out, users stay blocked, roles WooCommerce adds
 #      are unmanaged until an admin manages them, and the Rules tab offers every WooCommerce group.
 #   3. Group and family rules on WooCommerce's routes, for logged-out visitors and for a shop manager
@@ -74,7 +74,7 @@ stored_route() { ws option get disable_rest_api_routes --format=json | jq -e --a
 our_php_errors() { ! grep 'PHP \(Fatal\|Parse\|Warning\|Notice\|Deprecated\)' "$TMP/debug.log" 2> /dev/null | grep -q 'disable-json-api'; }
 
 run() {
-	local mode=$1 time count n
+	local mode=$1 time count n rows
 	echo "== $mode: WordPress $WP_VERSION, WooCommerce (latest), Disable REST API from this working tree"
 
 	# --- The site: WordPress, then 1.x settings, then WooCommerce ------------------------------------
@@ -129,7 +129,9 @@ run() {
 	time=$(admin_page changed)
 	n=$(ws option get disable_rest_api_changed --format=json | jq '[.lists["~logged-out"][] | select(startswith("/wc"))] | length')
 	check "$mode, upgrade: What changed lists every one of them ($n)" [ "$n" = "$count" ]
-	check "$mode, upgrade: ...and pages through them" grep -q 'paged=2' "$TMP/page.html"
+	# No pager: every row is on the page, each ticked into the logged-out box's own selection form.
+	rows=$(grep -o "form=\"dra-pick-$(printf '%s' '~logged-out' | md5sum | cut -d' ' -f1)\"" "$TMP/page.html" | wc -l)
+	check "$mode, upgrade: ...all on one page ($rows rows)" [ "$rows" -ge "$n" ]
 	check "$mode, upgrade: What changed loads in under 5s (${time}s)" fast "$time"
 	req /wc/store/v1/products
 	check "$mode, upgrade: Store API blocked for logged-out visitors, as listed" ours 401
