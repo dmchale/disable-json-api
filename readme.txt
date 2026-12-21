@@ -4,7 +4,7 @@ Tags: api, json, REST, rest-api, disable
 Requires at least: 7.0
 Requires PHP: 7.4
 Tested up to: 7.2
-Stable tag: 2.0.1
+Stable tag: 2.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -107,6 +107,13 @@ The Telemetry tab shows a preview of the report. For how the data is handled and
 
 == Changelog ==
 
+= 2.0.2 =
+* Rules tab: "Refresh the list" now says so when it fails, and what to try.
+* Rules tab: fixed a fatal error on PHP 8 when another plugin removes every REST API endpoint.
+* Usage sharing: deactivating the plugin now clears its weekly scheduled send, on every site when it's network-deactivated. Your sharing choice is kept.
+* Translations: several notices and a heading are now whole sentences, so they can be translated properly.
+* Plugin, author and license links use https.
+
 = 2.0.1 =
 * What changed tab: each role's whole list now shows at once instead of ten per page, so a long list (150+ endpoints) is quicker to review. Thanks to seth-hayward for the report.
 * What changed tab: tick several endpoints and allow them, or keep them blocked, in one go (one change in History). Select all, and Shift+click for a range.
@@ -204,6 +211,9 @@ May affect your site:
 * Initial Release
 
 == Upgrade Notice ==
+
+= 2.0.2 =
+Small fixes: a clear message when the endpoint list can't be refreshed, a rare fatal error on the Rules tab, and scheduled event cleanup on deactivation.
 
 = 2.0.1 =
 Faster review on the What changed tab: the whole list at once, several endpoints in one go, sorting, and no page reload per endpoint.
