@@ -107,6 +107,37 @@ final class Telemetry {
 	}
 
 	/**
+	 * On deactivation: drops the weekly send, so a deactivated plugin leaves no event behind. The choice
+	 * stays, and schedule() puts the event back on the next load after reactivation.
+	 *
+	 * @param bool $network_wide Whether it's deactivated for the whole network, so on every site of it.
+	 */
+	public static function deactivate( $network_wide = false ) {
+		if ( ! $network_wide ) {
+			wp_clear_scheduled_hook( self::CRON );
+			return;
+		}
+		// WordPress saves the plugin as inactive only after this, so a timeout here would keep it active. Stopping
+		// early is safe: a site not reached keeps an event nothing listens to, and uninstall.php removes it.
+		$stop  = time() + 10;
+		$sites = get_sites(
+			array(
+				'fields'     => 'ids',
+				'number'     => 0,
+				'network_id' => get_current_network_id(),
+			)
+		);
+		foreach ( $sites as $site ) {
+			if ( time() >= $stop ) {
+				break;
+			}
+			switch_to_blog( $site );
+			wp_clear_scheduled_hook( self::CRON );
+			restore_current_blog();
+		}
+	}
+
+	/**
 	 * Keeps the weekly send scheduled while sharing, e.g. after the plugin was deactivated and reactivated.
 	 */
 	public static function schedule() {

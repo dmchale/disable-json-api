@@ -187,6 +187,44 @@ class Test_Telemetry extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Deactivating drops the weekly send but keeps the choice, so reactivating brings it back.
+	 */
+	public function test_deactivate_clears_schedule() {
+		$this->choose( 'share' );
+		$this->assertNotFalse( wp_next_scheduled( Telemetry::CRON ) );
+		Telemetry::deactivate();
+		$this->assertFalse( wp_next_scheduled( Telemetry::CRON ) );
+		$this->assertSame( 'yes', Telemetry::state(), 'Still sharing.' );
+		Telemetry::schedule();
+		$this->assertNotFalse( wp_next_scheduled( Telemetry::CRON ) );
+	}
+
+	/**
+	 * Deactivating on one site leaves the network's other sites alone; network deactivation clears them all.
+	 * Through WordPress's own hook, so it also covers the registration and the argument it passes.
+	 */
+	public function test_network_deactivate_clears_every_site() {
+		$this->skipWithoutMultisite();
+		$hook  = 'deactivate_' . plugin_basename( dirname( __DIR__ ) . '/disable-json-api.php' );
+		$other = self::factory()->blog->create();
+		wp_schedule_event( time() + 60, 'weekly', Telemetry::CRON );
+		switch_to_blog( $other );
+		wp_schedule_event( time() + 60, 'weekly', Telemetry::CRON );
+		restore_current_blog();
+
+		do_action( $hook, false ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores -- WordPress's hook.
+		$this->assertFalse( wp_next_scheduled( Telemetry::CRON ) );
+		switch_to_blog( $other );
+		$this->assertNotFalse( wp_next_scheduled( Telemetry::CRON ), 'Still active there.' );
+		restore_current_blog();
+
+		do_action( $hook, true ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores -- WordPress's hook.
+		switch_to_blog( $other );
+		$this->assertFalse( wp_next_scheduled( Telemetry::CRON ) );
+		restore_current_blog();
+	}
+
+	/**
 	 * Undecided: the invitation on our page (not the Telemetry tab, not other admin pages), and the
 	 * amber dot, which stays after the invitation is dismissed.
 	 */
