@@ -469,8 +469,9 @@ final class Rules_Tab {
 			$group = (string) key( $groups );
 		}
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only matched against the shown group's routes.
-		$target       = isset( $_GET['endpoint'] ) && is_string( $_GET['endpoint'] ) ? wp_unslash( $_GET['endpoint'] ) : '';
-		self::$target = in_array( $target, $groups[ $group ], true ) ? $target : '';
+		$target = isset( $_GET['endpoint'] ) && is_string( $_GET['endpoint'] ) ? wp_unslash( $_GET['endpoint'] ) : '';
+		// No groups at all when another plugin strips every endpoint (rest_endpoints); nothing to match then.
+		self::$target = in_array( $target, $groups[ $group ] ?? array(), true ) ? $target : '';
 		?>
 		<div class="dra-panes" data-dra-default="<?php echo true === ( $rules['default'] ?? null ) ? 'allow' : 'block'; ?>">
 			<nav class="dra-box dra-groups" aria-label="<?php esc_attr_e( 'Endpoint groups', 'disable-json-api' ); ?>">

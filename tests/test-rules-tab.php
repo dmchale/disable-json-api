@@ -6,6 +6,7 @@
  */
 
 use BinaryTemplar\DisableRestApi\Overview_Tab;
+use BinaryTemplar\DisableRestApi\Route_Catalog;
 use BinaryTemplar\DisableRestApi\Route_Names;
 use BinaryTemplar\DisableRestApi\Rules_Tab;
 use BinaryTemplar\DisableRestApi\Settings;
@@ -374,6 +375,26 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 
 		$location = $this->save( Rules_Tab::VISITORS, 'deny', Rules_Tab::SAVE, array( 'group' => 'gone/v1' ) );
 		$this->assertStringNotContainsString( 'group=', $location );
+	}
+
+	/**
+	 * Another plugin strips every endpoint (rest_endpoints): the tab still prints, with no groups.
+	 */
+	public function test_no_endpoints() {
+		update_option( Settings::OPTION, Settings::defaults() );
+		delete_option( Route_Catalog::OPTION );
+		add_filter( 'rest_endpoints', '__return_empty_array', PHP_INT_MAX );
+		$GLOBALS['wp_rest_server'] = null; // A new server, read through the filter.
+		$_GET['role']              = Rules_Tab::VISITORS;
+		$_GET['endpoint']          = '/wp/v2/posts';
+
+		$html = $this->render();
+		$this->assertStringContainsString( 'class="dra-panes"', $html );
+		$this->assertStringNotContainsString( 'id="dra-target"', $html );
+
+		remove_filter( 'rest_endpoints', '__return_empty_array', PHP_INT_MAX );
+		$GLOBALS['wp_rest_server'] = null;
+		unset( $_GET['endpoint'] );
 	}
 
 	/**
