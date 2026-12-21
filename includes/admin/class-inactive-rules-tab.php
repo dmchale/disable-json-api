@@ -214,9 +214,10 @@ final class Inactive_Rules_Tab {
 	 * @return array
 	 */
 	private static function notices() {
-		$history = ' <a href="' . esc_url( Admin::url( 'settings' ) . '#dra-history' ) . '">' . esc_html__( 'Settings › History', 'disable-json-api' ) . '</a>';
+		$history = '<a href="' . esc_url( Admin::url( 'settings' ) . '#dra-history' ) . '">' . esc_html__( 'Settings › History', 'disable-json-api' ) . '</a>';
 		return array(
-			'inactive-removed' => array( esc_html__( 'Removed, as one change you can undo from', 'disable-json-api' ) . $history . '.', 'success' ),
+			/* translators: %s: link to Settings › History */
+			'inactive-removed' => array( sprintf( esc_html__( 'Removed, as one change you can undo from %s.', 'disable-json-api' ), $history ), 'success' ),
 			'inactive-none'    => array( esc_html__( 'Nothing was removed: select at least one rule first.', 'disable-json-api' ), 'error' ),
 		);
 	}

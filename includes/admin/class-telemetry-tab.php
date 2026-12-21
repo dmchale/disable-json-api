@@ -144,8 +144,8 @@ final class Telemetry_Tab {
 					<?php elseif ( 'no' === $state ) : ?>
 						<h2 id="dra-share">
 							<?php
-							/* translators: %s: the word "not", shown in red */
-							printf( esc_html__( 'You are %s sharing usage data', 'disable-json-api' ), '<span class="dra-not">' . esc_html__( 'not', 'disable-json-api' ) . '</span>' );
+							/* translators: %1$s and %2$s wrap the word "not", which is shown in red. Keep them around your language's negation. */
+							printf( esc_html__( 'You are %1$snot%2$s sharing usage data', 'disable-json-api' ), '<span class="dra-not">', '</span>' );
 							?>
 						</h2>
 						<?php if ( Telemetry::turned_off_by_config() ) : ?>

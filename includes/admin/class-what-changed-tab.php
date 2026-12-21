@@ -336,7 +336,7 @@ final class What_Changed_Tab {
 	 * @return array
 	 */
 	private static function notices() {
-		$history = ' <a href="' . esc_url( Admin::url( 'settings' ) . '#dra-history' ) . '">' . esc_html__( 'Settings › History', 'disable-json-api' ) . '</a>';
+		$history = '<a href="' . esc_url( Admin::url( 'settings' ) . '#dra-history' ) . '">' . esc_html__( 'Settings › History', 'disable-json-api' ) . '</a>';
 		$undo    = '';
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only builds a link for an endpoint on the list; undoing is nonce'd.
 		$who   = isset( $_GET['who'] ) && is_string( $_GET['who'] ) ? wp_unslash( $_GET['who'] ) : '';
@@ -349,10 +349,14 @@ final class What_Changed_Tab {
 			'changed-allowed'      => array( esc_html__( 'Allowed again.', 'disable-json-api' ) . $undo, 'success' ),
 			'changed-kept'         => array( esc_html__( 'Kept blocked.', 'disable-json-api' ) . $undo, 'success' ),
 			'changed-undone'       => array( esc_html__( 'Undone. It\'s back in To review.', 'disable-json-api' ), 'success' ),
-			'changed-allowed-all'  => array( esc_html__( 'Allowed them all again, as one change you can undo from', 'disable-json-api' ) . $history . '.', 'success' ),
-			'changed-kept-rest'    => array( esc_html__( 'Kept the rest blocked, as one change you can undo from', 'disable-json-api' ) . $history . '.', 'success' ),
-			'changed-allowed-some' => array( esc_html__( 'Allowed the selected endpoints again, as one change you can undo from', 'disable-json-api' ) . $history . '.', 'success' ),
-			'changed-kept-some'    => array( esc_html__( 'Kept the selected endpoints blocked, as one change you can undo from', 'disable-json-api' ) . $history . '.', 'success' ),
+			/* translators: %s: link to Settings › History */
+			'changed-allowed-all'  => array( sprintf( esc_html__( 'Allowed them all again, as one change you can undo from %s.', 'disable-json-api' ), $history ), 'success' ),
+			/* translators: %s: link to Settings › History */
+			'changed-kept-rest'    => array( sprintf( esc_html__( 'Kept the rest blocked, as one change you can undo from %s.', 'disable-json-api' ), $history ), 'success' ),
+			/* translators: %s: link to Settings › History */
+			'changed-allowed-some' => array( sprintf( esc_html__( 'Allowed the selected endpoints again, as one change you can undo from %s.', 'disable-json-api' ), $history ), 'success' ),
+			/* translators: %s: link to Settings › History */
+			'changed-kept-some'    => array( sprintf( esc_html__( 'Kept the selected endpoints blocked, as one change you can undo from %s.', 'disable-json-api' ), $history ), 'success' ),
 			'changed-none-picked'  => array( esc_html__( 'Nothing was selected. Tick the endpoints you want first.', 'disable-json-api' ), 'info' ),
 			'changed-nothing'      => array( esc_html__( 'Nothing to change: that was already done.', 'disable-json-api' ), 'info' ),
 		);
