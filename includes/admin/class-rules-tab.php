@@ -322,6 +322,8 @@ final class Rules_Tab {
 				);
 				?>
 				<button type="button" class="button-link" data-dra-routes-refresh><?php esc_html_e( 'Refresh the list', 'disable-json-api' ); ?></button>
+				<?php // js/routes.js fills it in when a refresh fails; empty otherwise. ?>
+				<span class="dra-routes-refresh-failed" role="status" data-dra-routes-failed="<?php esc_attr_e( 'The list couldn\'t be refreshed. Reload this page and try again. If it keeps failing, another plugin or a firewall may be blocking the REST API.', 'disable-json-api' ); ?>"></span>
 			</p>
 		</div>
 		<?php

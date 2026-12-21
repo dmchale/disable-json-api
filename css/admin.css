@@ -461,6 +461,13 @@
 	display: none;
 }
 
+/* The Rules tab's "Refresh the list" failed (js/routes.js). Empty, and takes no room, otherwise. */
+.dra-routes-refresh-failed:not(:empty) {
+	display: block;
+	margin-top: 4px;
+	color: #b32d2e;
+}
+
 /* Hidden while js/routes.js refreshes the endpoint list (WordPress swaps no-js for js on <body>). */
 .js .dra-routes-incomplete:not(.is-failed) {
 	display: none;

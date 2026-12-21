@@ -53,12 +53,24 @@
 		if ( ! button ) {
 			return;
 		}
+		// The Rules tab's status line after the button: says so when the refresh fails, since the
+		// warning above only shows while the stored list is incomplete.
+		var status = button.parentNode.querySelector( '[data-dra-routes-failed]' );
+		if ( status ) {
+			status.textContent = '';
+		}
 		button.disabled = true;
 		refresh().then( function () {
 			window.location.reload();
 		}, function () {
 			button.disabled = false;
+			if ( document.activeElement === document.body ) {
+				button.focus(); // Disabling it dropped focus to the page; if it has moved elsewhere since, leave it.
+			}
 			failed();
+			if ( status ) {
+				status.textContent = status.getAttribute( 'data-dra-routes-failed' );
+			}
 		} );
 	} );
 }() );

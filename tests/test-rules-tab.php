@@ -378,6 +378,16 @@ class Test_Rules_Tab extends WP_UnitTestCase {
 	}
 
 	/**
+	 * "Refresh the list" has an empty status line beside it, for js/routes.js to say a refresh failed.
+	 */
+	public function test_refresh_status_line() {
+		update_option( Settings::OPTION, Settings::defaults() );
+		$_GET['role'] = Rules_Tab::VISITORS;
+		$html         = $this->render();
+		$this->assertMatchesRegularExpression( '/data-dra-routes-refresh>[^<]*<\/button>\s*<span class="dra-routes-refresh-failed" role="status" data-dra-routes-failed="[^"]+"><\/span>/', $html );
+	}
+
+	/**
 	 * Another plugin strips every endpoint (rest_endpoints): the tab still prints, with no groups.
 	 */
 	public function test_no_endpoints() {
