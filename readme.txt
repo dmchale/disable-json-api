@@ -6,7 +6,7 @@ Requires PHP: 7.4
 Tested up to: 7.2
 Stable tag: 2.0.1
 License: GPLv2 or later
-License URI: http://www.gnu.org/licenses/gpl-2.0.html
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
 Stops user enumeration through the REST API out of the box, and lets you choose which endpoints logged-out visitors and each user role can reach.
 

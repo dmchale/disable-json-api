@@ -1,13 +1,13 @@
 <?php
 /**
  * Plugin Name: Disable REST API
- * Plugin URI: http://www.binarytemplar.com/disable-json-api
+ * Plugin URI: https://www.binarytemplar.com/disable-json-api
  * Description: Blocks the REST API for logged-out visitors and lets you choose which endpoints each role can use. New endpoints stay blocked until you allow them.
  * Version: 2.0.1
  * Requires at least: 7.0
  * Requires PHP: 7.4
  * Author: Dave McHale
- * Author URI: http://www.binarytemplar.com
+ * Author URI: https://www.binarytemplar.com
  * License: GPL2+
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: disable-json-api

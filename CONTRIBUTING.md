@@ -3,7 +3,7 @@
 Thanks for wanting to help! The best way to do that right now is to open an issue. I'm not accepting pull requests
 at the moment, so please don't send code. If you've found a fix, describe it in an issue and I'll take it from there.
 
-Only 2.0 (the `v2.0` branch) is maintained. 1.x gets no further updates, so please check that whatever you're
+Only 2.0 (the `master` branch) is maintained. 1.x gets no further updates, so please check that whatever you're
 reporting still happens in 2.0.
 
 ## Something isn't working
